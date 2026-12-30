@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -170,7 +171,7 @@ func (s *Server) handleMemberBillingPortal(w http.ResponseWriter, r *http.Reques
 		http.Redirect(w, r, "/auth/web/login", http.StatusFound)
 		return
 	}
-	if s.polarClient == nil {
+	if s.polarClient == nil && s.polarSandboxClient == nil {
 		renderErrorHTML(w, http.StatusServiceUnavailable, "Billing is not configured on this server.")
 		return
 	}
@@ -179,8 +180,21 @@ func (s *Server) handleMemberBillingPortal(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	portal, err := s.polarClient.CreateCustomerPortal(r.Context(), user.BillingCustomerID, user.ID)
+	var (
+		portal polar.CustomerSessionResponse
+		err    error
+	)
+	if s.polarClient != nil {
+		portal, err = s.polarClient.CreateCustomerPortal(r.Context(), user.BillingCustomerID, user.ID)
+	}
+	if (s.polarClient == nil || err != nil) && s.polarSandboxClient != nil {
+		if sbPortal, sbErr := s.polarSandboxClient.CreateCustomerPortal(r.Context(), user.BillingCustomerID, user.ID); sbErr == nil {
+			portal = sbPortal
+			err = nil
+		}
+	}
 	if err != nil {
+		log.Printf("billing portal error (user=%s customer=%s): %v", user.ID, user.BillingCustomerID, err)
 		renderErrorHTML(w, http.StatusBadGateway, "Could not open Polar customer portal.")
 		return
 	}
