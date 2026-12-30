@@ -52,12 +52,14 @@ type CheckoutRequestInput struct {
 	CustomerEmail      string
 	ExternalCustomerID string
 	SuccessURL         string
+	EmbedOrigin        string
 	Metadata           map[string]string
 }
 
 type createCheckoutRequest struct {
 	Products           []string          `json:"products"`
 	SuccessURL         string            `json:"success_url,omitempty"`
+	EmbedOrigin        string            `json:"embed_origin,omitempty"`
 	CustomerEmail      string            `json:"customer_email,omitempty"`
 	ExternalCustomerID string            `json:"external_customer_id,omitempty"`
 	Metadata           map[string]string `json:"metadata,omitempty"`
@@ -73,6 +75,7 @@ func (c *Client) CreateCheckout(ctx context.Context, req CheckoutRequestInput) (
 	bodyReq := createCheckoutRequest{
 		Products:           []string{req.ProductID},
 		SuccessURL:         req.SuccessURL,
+		EmbedOrigin:        req.EmbedOrigin,
 		CustomerEmail:      req.CustomerEmail,
 		ExternalCustomerID: req.ExternalCustomerID,
 		Metadata:           req.Metadata,

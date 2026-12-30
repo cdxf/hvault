@@ -26,8 +26,22 @@ var passPlans = map[string]passPlan{
 }
 
 func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
+	wantsJSON := strings.Contains(strings.ToLower(r.Header.Get("Accept")), "application/json") ||
+		strings.EqualFold(r.Header.Get("X-Requested-With"), "fetch")
+	fail := func(status int, msg string) {
+		if wantsJSON {
+			writeError(w, status, msg)
+			return
+		}
+		renderErrorHTML(w, status, msg)
+	}
+
 	user, payToken, ok := s.currentCheckoutUser(r)
 	if !ok {
+		if wantsJSON {
+			writeError(w, http.StatusUnauthorized, "Please sign in to continue.")
+			return
+		}
 		http.Redirect(w, r, "/auth/web/login", http.StatusFound)
 		return
 	}
@@ -45,21 +59,21 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 	if polarCli == nil {
 		if useSandbox {
-			renderErrorHTML(w, http.StatusServiceUnavailable, "Sandbox billing is not configured on this server (missing POLAR_SANDBOX_ACCESS_TOKEN).")
+			fail(http.StatusServiceUnavailable, "Sandbox billing is not configured on this server (missing POLAR_SANDBOX_ACCESS_TOKEN).")
 		} else {
-			renderErrorHTML(w, http.StatusServiceUnavailable, "Billing is not configured on this server (missing POLAR_ACCESS_TOKEN).")
+			fail(http.StatusServiceUnavailable, "Billing is not configured on this server (missing POLAR_ACCESS_TOKEN).")
 		}
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		renderErrorHTML(w, http.StatusBadRequest, "Invalid checkout request.")
+		fail(http.StatusBadRequest, "Invalid checkout request.")
 		return
 	}
 
 	planKey := strings.ToLower(strings.TrimSpace(r.FormValue("plan")))
 	plan, exists := passPlans[planKey]
 	if !exists {
-		renderErrorHTML(w, http.StatusBadRequest, "Unsupported pass plan requested (expected 30d, 90d, 180d, or 365d).")
+		fail(http.StatusBadRequest, "Unsupported pass plan requested (expected 30d, 90d, 180d, or 365d).")
 		return
 	}
 
@@ -70,15 +84,17 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 		prodID = s.productIDForPlan(plan.Key)
 	}
 	if prodID == "" {
-		renderErrorHTML(w, http.StatusServiceUnavailable, "This pass plan is not configured yet on this server (missing Polar product ID).")
+		fail(http.StatusServiceUnavailable, "This pass plan is not configured yet on this server (missing Polar product ID).")
 		return
 	}
 
+	baseURL := normalizeCheckoutBaseURL(s.resolvePublicURL(r))
 	req := polar.CheckoutRequestInput{
 		ProductID:          prodID,
 		CustomerEmail:      user.Email,
 		ExternalCustomerID: user.ID,
-		SuccessURL:         normalizeCheckoutBaseURL(s.resolvePublicURL(r)) + "/member?checkout=success",
+		SuccessURL:         baseURL + "/member?checkout=success",
+		EmbedOrigin:        baseURL,
 		Metadata: map[string]string{
 			"referenceId": user.ID,
 			"plan":        plan.Key,
@@ -88,10 +104,17 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 
 	checkout, err := polarCli.CreateCheckout(r.Context(), req)
 	if err != nil {
-		renderErrorHTML(w, http.StatusBadGateway, "Could not start Polar checkout session: "+err.Error())
+		fail(http.StatusBadGateway, "Could not start Polar checkout session: "+err.Error())
 		return
 	}
 	w.Header().Set("Referrer-Policy", "origin")
+	if wantsJSON {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"id":  checkout.ID,
+			"url": checkout.URL,
+		})
+		return
+	}
 	http.Redirect(w, r, checkout.URL, http.StatusSeeOther)
 }
 

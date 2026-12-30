@@ -124,11 +124,12 @@
 
         <!-- Primary Action -->
         <div class="p-6">
-          <form method="POST" action="/member/checkout" class="m-0">
+          <div id="checkout-error" class="hidden mb-4 rounded-xl bg-red-950/60 border border-red-700/70 px-4 py-3 text-xs text-red-200"></div>
+          <form method="POST" action="/member/checkout" data-polar-embed-form class="m-0">
             <input type="hidden" name="plan" value="{{.Selected.Key}}">
             <button type="submit"
-              class="w-full py-3.5 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-500 text-gray-950 font-extrabold text-sm sm:text-base transition-colors shadow-lg shadow-amber-500/15 flex items-center justify-center gap-2 cursor-pointer">
-              <span>Proceed to Payment &mdash; ${{.Selected.PriceUSD}}</span>
+              class="w-full py-3.5 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 active:bg-amber-500 disabled:opacity-60 text-gray-950 font-extrabold text-sm sm:text-base transition-colors shadow-lg shadow-amber-500/15 flex items-center justify-center gap-2 cursor-pointer">
+              <span data-btn-label>Proceed to Payment &mdash; ${{.Selected.PriceUSD}}</span>
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
                 <path d="M5 12h14M13 5l7 7-7 7"/>
               </svg>
@@ -142,10 +143,10 @@
             </summary>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3 pt-3 border-t border-gray-800">
               {{range .Plans}}
-                <form method="POST" action="/member/checkout" class="m-0">
+                <form method="POST" action="/member/checkout" data-polar-embed-form class="m-0">
                   <input type="hidden" name="plan" value="{{.Key}}">
                   <button type="submit"
-                    class="w-full rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer {{if .Selected}}bg-amber-500/15 border-amber-400/60 text-white{{else}}bg-gray-800/80 border-gray-700 hover:border-gray-500 text-gray-200{{end}}">
+                    class="w-full rounded-xl border px-3 py-2.5 text-left transition-all cursor-pointer disabled:opacity-60 {{if .Selected}}bg-amber-500/15 border-amber-400/60 text-white{{else}}bg-gray-800/80 border-gray-700 hover:border-gray-500 text-gray-200{{end}}">
                     <div class="text-xs font-bold">{{.Title}}</div>
                     <div class="text-sm font-extrabold text-amber-300 mt-0.5">${{.PriceUSD}}</div>
                   </button>
@@ -161,5 +162,72 @@
   <footer class="w-full py-5 text-center text-[11px] text-gray-500">
     One-time payment &middot; Never auto-renews &middot; Card, Apple Pay, Google Pay &amp; Bank supported
   </footer>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/@polar-sh/checkout@latest/dist/embed.global.js"></script>
+  <script>
+    (function () {
+      var errEl = document.getElementById('checkout-error');
+      function showError(msg) {
+        if (!errEl) return;
+        errEl.textContent = msg || 'Could not open checkout. Please try again.';
+        errEl.classList.remove('hidden');
+      }
+      function clearError() {
+        if (!errEl) return;
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+      }
+      document.querySelectorAll('form[data-polar-embed-form]').forEach(function (form) {
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          clearError();
+          var btn = form.querySelector('button[type="submit"]');
+          var label = btn ? btn.querySelector('[data-btn-label]') : null;
+          var origLabel = label ? label.textContent : '';
+          if (btn) btn.disabled = true;
+          if (label) label.textContent = 'Opening secure checkout...';
+          var resetBtn = function () {
+            if (btn) btn.disabled = false;
+            if (label && origLabel) label.textContent = origLabel;
+          };
+          try {
+            var res = await fetch('/member/checkout', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'fetch',
+                'Content-Type': 'application/x-www-form-urlencoded'
+              },
+              body: new URLSearchParams(new FormData(form))
+            });
+            var data = await res.json().catch(function () { return {}; });
+            if (!res.ok || !data.url) {
+              showError(data.error || 'Could not start checkout session.');
+              resetBtn();
+              return;
+            }
+            var embedApi = (window.Polar && window.Polar.EmbedCheckout) || window.PolarEmbedCheckout;
+            if (embedApi && typeof embedApi.create === 'function') {
+              try {
+                var checkout = await embedApi.create(data.url, 'dark');
+                checkout.addEventListener('success', function (ev) {
+                  if (!ev || !ev.detail || !ev.detail.redirect) {
+                    window.location.assign('/member?checkout=success');
+                  }
+                });
+                checkout.addEventListener('close', resetBtn);
+                return;
+              } catch (_) {}
+            }
+            window.location.assign(data.url);
+          } catch (_) {
+            showError('Network error. Please try again.');
+            resetBtn();
+          }
+        });
+      });
+    })();
+  </script>
 </body>
 </html>{{end}}

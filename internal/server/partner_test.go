@@ -190,14 +190,29 @@ func TestExternalPayFlowZeroFrictionAndZeroLeakage(t *testing.T) {
 		t.Fatalf("POST /member/checkout Referrer-Policy = %q, want origin", got)
 	}
 
-	// Verify Polar payload contains ZERO mention of go_server / javquick / partner.
+	// Verify Polar payload sets embed_origin to hvault origin and contains ZERO mention of go_server / javquick / partner.
 	polarMu.Lock()
 	polarJSONBytes, _ := json.Marshal(polarCheckoutIn)
 	polarSuccessURL, _ := polarCheckoutIn["success_url"].(string)
+	polarEmbedOrigin, _ := polarCheckoutIn["embed_origin"].(string)
 	polarExtCustID, _ := polarCheckoutIn["external_customer_id"].(string)
 	polarMu.Unlock()
 	if polarSuccessURL != "https://hvault.example.com/member?checkout=success" {
 		t.Fatalf("Polar success_url = %q, want standard hvault /member?checkout=success", polarSuccessURL)
+	}
+	if polarEmbedOrigin != "https://hvault.example.com" {
+		t.Fatalf("Polar embed_origin = %q, want https://hvault.example.com", polarEmbedOrigin)
+	}
+
+	// Also verify AJAX JSON mode (used by PolarEmbedCheckout) returns 200 JSON { id, url }.
+	ajaxReq := httptest.NewRequest(http.MethodPost, "/member/checkout", strings.NewReader(form.Encode()))
+	ajaxReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	ajaxReq.Header.Set("Accept", "application/json")
+	ajaxReq.AddCookie(checkoutCookie)
+	ajaxRec := httptest.NewRecorder()
+	srv.ServeHTTP(ajaxRec, ajaxReq)
+	if ajaxRec.Code != http.StatusOK || !strings.Contains(ajaxRec.Body.String(), `"url":"https://buy.polar.sh/chk_123"`) {
+		t.Fatalf("AJAX POST /member/checkout: status=%d body=%s", ajaxRec.Code, ajaxRec.Body.String())
 	}
 	lowerPolar := strings.ToLower(string(polarJSONBytes))
 	if strings.Contains(lowerPolar, "go_server") || strings.Contains(lowerPolar, "javquick") || strings.Contains(lowerPolar, "partner") || strings.Contains(lowerPolar, "return_url") {

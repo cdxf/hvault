@@ -676,6 +676,7 @@ func (s *Server) renderMemberPage(w http.ResponseWriter, r *http.Request, newTok
 		CheckoutSuccess:  r.URL.Query().Get("checkout") == "success",
 	}
 
+	w.Header().Set("Referrer-Policy", "origin")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = webTemplates.ExecuteTemplate(w, "member", data)
