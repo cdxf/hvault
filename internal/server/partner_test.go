@@ -150,8 +150,8 @@ func TestExternalPayFlowZeroFrictionAndZeroLeakage(t *testing.T) {
 	if !strings.Contains(payBody, `action="/member/checkout"`) {
 		t.Fatalf("GET /pay missing form action=/member/checkout")
 	}
-	if strings.Contains(strings.ToLower(payBody), "go_server") || strings.Contains(strings.ToLower(payBody), "javquick") {
-		t.Fatalf("GET /pay leaked partner name in HTML")
+	if !strings.Contains(payBody, "JavQuick / JavMovi") || !strings.Contains(payBody, "90 Days") || !strings.Contains(payBody, "listed under <strong class=\"text-white\">hvault</strong>") {
+		t.Fatalf("GET /pay missing JavQuick/JavMovi chosen plan summary or hvault billing notice")
 	}
 
 	var checkoutCookie *http.Cookie

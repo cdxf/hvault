@@ -535,6 +535,8 @@ func (s *Server) handleExternalPayPage(w http.ResponseWriter, r *http.Request) {
 
 	sessionToken := strings.TrimSpace(r.URL.Query().Get("session"))
 	selectedPlan := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("plan")))
+	var accountEmail string
+	billingEnabled := s.polarClient != nil
 
 	if sessionToken != "" {
 		sess, err := s.store.GetExternalPaySession(r.Context(), sessionToken)
@@ -583,26 +585,41 @@ func (s *Server) handleExternalPayPage(w http.ResponseWriter, r *http.Request) {
 		if selectedPlan == "" {
 			selectedPlan = sess.PlanKey
 		}
+		accountEmail = sess.ExternalEmail
+		if accountEmail == "" {
+			accountEmail = user.Email
+		}
+		if sess.Sandbox {
+			billingEnabled = s.polarSandboxClient != nil
+		}
 	} else {
-		if _, _, ok := s.currentCheckoutUser(r); !ok {
+		u, _, ok := s.currentCheckoutUser(r)
+		if !ok {
 			http.Redirect(w, r, "/auth/web/login", http.StatusFound)
 			return
 		}
+		accountEmail = u.Email
 	}
 
-	billingEnabled := s.polarClient != nil
-	if sessionToken != "" {
-		if sess, err := s.store.GetExternalPaySession(r.Context(), sessionToken); err == nil && sess.Sandbox {
-			billingEnabled = s.polarSandboxClient != nil
+	plans := buildPayPlanCards(selectedPlan)
+	selectedCard := plans[0]
+	for _, p := range plans {
+		if p.Selected {
+			selectedCard = p
+			break
 		}
 	}
 
 	data := struct {
 		BillingEnabled bool
+		Selected       payPlanCard
 		Plans          []payPlanCard
+		AccountEmail   string
 	}{
 		BillingEnabled: billingEnabled,
-		Plans:          buildPayPlanCards(selectedPlan),
+		Selected:       selectedCard,
+		Plans:          plans,
+		AccountEmail:   accountEmail,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
