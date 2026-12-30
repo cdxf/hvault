@@ -32,6 +32,9 @@ func main() {
 	defaultPolarPass90ID := os.Getenv("POLAR_PASS_90D_PRODUCT_ID")
 	defaultPolarPass180ID := os.Getenv("POLAR_PASS_180D_PRODUCT_ID")
 	defaultPolarPass365ID := os.Getenv("POLAR_PASS_365D_PRODUCT_ID")
+	defaultPolarPack100GID := os.Getenv("POLAR_PACK_100G_PRODUCT_ID")
+	defaultPolarPack300GID := os.Getenv("POLAR_PACK_300G_PRODUCT_ID")
+	defaultPolarPack1TBID := os.Getenv("POLAR_PACK_1TB_PRODUCT_ID")
 	defaultPolarSandboxAccessToken := os.Getenv("POLAR_SANDBOX_ACCESS_TOKEN")
 	defaultPolarSandboxWebhookSecret := os.Getenv("POLAR_SANDBOX_WEBHOOK_SECRET")
 	defaultPolarSandboxAPIBase := os.Getenv("POLAR_SANDBOX_API_BASE")
@@ -39,6 +42,9 @@ func main() {
 	defaultPolarSandboxPass90ID := os.Getenv("POLAR_SANDBOX_PASS_90D_PRODUCT_ID")
 	defaultPolarSandboxPass180ID := os.Getenv("POLAR_SANDBOX_PASS_180D_PRODUCT_ID")
 	defaultPolarSandboxPass365ID := os.Getenv("POLAR_SANDBOX_PASS_365D_PRODUCT_ID")
+	defaultPolarSandboxPack100GID := os.Getenv("POLAR_SANDBOX_PACK_100G_PRODUCT_ID")
+	defaultPolarSandboxPack300GID := os.Getenv("POLAR_SANDBOX_PACK_300G_PRODUCT_ID")
+	defaultPolarSandboxPack1TBID := os.Getenv("POLAR_SANDBOX_PACK_1TB_PRODUCT_ID")
 	defaultInternalAPISecret := os.Getenv("HVAULT_INTERNAL_API_SECRET")
 	defaultExternalReturnOrigins := os.Getenv("HVAULT_EXTERNAL_RETURN_ORIGINS")
 	defaultPartnerSyncURL := os.Getenv("GO_SERVER_SYNC_URL")
@@ -66,6 +72,9 @@ func main() {
 	polarPass90ID := flag.String("polar-pass-90d-id", defaultPolarPass90ID, "Polar.sh 90-day pass product ID (env: POLAR_PASS_90D_PRODUCT_ID)")
 	polarPass180ID := flag.String("polar-pass-180d-id", defaultPolarPass180ID, "Polar.sh 180-day pass product ID (env: POLAR_PASS_180D_PRODUCT_ID)")
 	polarPass365ID := flag.String("polar-pass-365d-id", defaultPolarPass365ID, "Polar.sh 365-day pass product ID (env: POLAR_PASS_365D_PRODUCT_ID)")
+	polarPack100GID := flag.String("polar-pack-100g-id", defaultPolarPack100GID, "Polar.sh Starter Vault Pack product ID (env: POLAR_PACK_100G_PRODUCT_ID)")
+	polarPack300GID := flag.String("polar-pack-300g-id", defaultPolarPack300GID, "Polar.sh Pro Vault Pack product ID (env: POLAR_PACK_300G_PRODUCT_ID)")
+	polarPack1TBID := flag.String("polar-pack-1tb-id", defaultPolarPack1TBID, "Polar.sh Team Vault Pack product ID (env: POLAR_PACK_1TB_PRODUCT_ID)")
 	polarSandboxAccessToken := flag.String("polar-sandbox-access-token", defaultPolarSandboxAccessToken, "Polar.sh sandbox API access token for test checkouts (env: POLAR_SANDBOX_ACCESS_TOKEN)")
 	polarSandboxWebhookSecret := flag.String("polar-sandbox-webhook-secret", defaultPolarSandboxWebhookSecret, "Polar.sh sandbox webhook signing secret (env: POLAR_SANDBOX_WEBHOOK_SECRET)")
 	polarSandboxAPIBase := flag.String("polar-sandbox-api-base", defaultPolarSandboxAPIBase, "Polar.sh sandbox API base URL (env: POLAR_SANDBOX_API_BASE)")
@@ -73,6 +82,9 @@ func main() {
 	polarSandboxPass90ID := flag.String("polar-sandbox-pass-90d-id", defaultPolarSandboxPass90ID, "Polar.sh sandbox 90-day pass product ID (env: POLAR_SANDBOX_PASS_90D_PRODUCT_ID)")
 	polarSandboxPass180ID := flag.String("polar-sandbox-pass-180d-id", defaultPolarSandboxPass180ID, "Polar.sh sandbox 180-day pass product ID (env: POLAR_SANDBOX_PASS_180D_PRODUCT_ID)")
 	polarSandboxPass365ID := flag.String("polar-sandbox-pass-365d-id", defaultPolarSandboxPass365ID, "Polar.sh sandbox 365-day pass product ID (env: POLAR_SANDBOX_PASS_365D_PRODUCT_ID)")
+	polarSandboxPack100GID := flag.String("polar-sandbox-pack-100g-id", defaultPolarSandboxPack100GID, "Polar.sh sandbox Starter Vault Pack product ID (env: POLAR_SANDBOX_PACK_100G_PRODUCT_ID)")
+	polarSandboxPack300GID := flag.String("polar-sandbox-pack-300g-id", defaultPolarSandboxPack300GID, "Polar.sh sandbox Pro Vault Pack product ID (env: POLAR_SANDBOX_PACK_300G_PRODUCT_ID)")
+	polarSandboxPack1TBID := flag.String("polar-sandbox-pack-1tb-id", defaultPolarSandboxPack1TBID, "Polar.sh sandbox Team Vault Pack product ID (env: POLAR_SANDBOX_PACK_1TB_PRODUCT_ID)")
 	internalAPISecret := flag.String("internal-api-secret", defaultInternalAPISecret, "Shared secret protecting /v1/internal/* (env: HVAULT_INTERNAL_API_SECRET)")
 	externalReturnOrigins := flag.String("external-return-origins", defaultExternalReturnOrigins, "Comma-separated allowlist of origins for external checkout return_url (env: HVAULT_EXTERNAL_RETURN_ORIGINS)")
 	partnerSyncURL := flag.String("go-server-sync-url", defaultPartnerSyncURL, "Partner webhook URL on go_server for plan activation sync (env: GO_SERVER_SYNC_URL)")
@@ -116,15 +128,21 @@ func main() {
 		PolarAPIBase:          *polarAPIBase,
 		PolarPass30ProductID:  *polarPass30ID,
 		PolarPass90ProductID:  *polarPass90ID,
-		PolarPass180ProductID:        *polarPass180ID,
-		PolarPass365ProductID:        *polarPass365ID,
-		PolarSandboxAccessToken:      *polarSandboxAccessToken,
-		PolarSandboxWebhookSecret:    *polarSandboxWebhookSecret,
-		PolarSandboxAPIBase:          *polarSandboxAPIBase,
-		PolarSandboxPass30ProductID:  *polarSandboxPass30ID,
-		PolarSandboxPass90ProductID:  *polarSandboxPass90ID,
-		PolarSandboxPass180ProductID: *polarSandboxPass180ID,
-		PolarSandboxPass365ProductID: *polarSandboxPass365ID,
+		PolarPass180ProductID:         *polarPass180ID,
+		PolarPass365ProductID:         *polarPass365ID,
+		PolarPack100GProductID:        *polarPack100GID,
+		PolarPack300GProductID:        *polarPack300GID,
+		PolarPack1TBProductID:         *polarPack1TBID,
+		PolarSandboxAccessToken:       *polarSandboxAccessToken,
+		PolarSandboxWebhookSecret:     *polarSandboxWebhookSecret,
+		PolarSandboxAPIBase:           *polarSandboxAPIBase,
+		PolarSandboxPass30ProductID:   *polarSandboxPass30ID,
+		PolarSandboxPass90ProductID:   *polarSandboxPass90ID,
+		PolarSandboxPass180ProductID:  *polarSandboxPass180ID,
+		PolarSandboxPass365ProductID:  *polarSandboxPass365ID,
+		PolarSandboxPack100GProductID: *polarSandboxPack100GID,
+		PolarSandboxPack300GProductID: *polarSandboxPack300GID,
+		PolarSandboxPack1TBProductID:  *polarSandboxPack1TBID,
 		InternalAPISecret:            *internalAPISecret,
 		ExternalReturnOrigins: []string{*externalReturnOrigins},
 		PartnerSyncURL:        *partnerSyncURL,

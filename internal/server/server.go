@@ -50,6 +50,9 @@ type Options struct {
 	PolarPass90ProductID  string
 	PolarPass180ProductID        string
 	PolarPass365ProductID        string
+	PolarPack100GProductID       string
+	PolarPack300GProductID       string
+	PolarPack1TBProductID        string
 	PolarSandboxAccessToken      string
 	PolarSandboxWebhookSecret    string
 	PolarSandboxAPIBase          string // optional override (default: https://sandbox-api.polar.sh)
@@ -57,6 +60,9 @@ type Options struct {
 	PolarSandboxPass90ProductID  string
 	PolarSandboxPass180ProductID string
 	PolarSandboxPass365ProductID string
+	PolarSandboxPack100GProductID string
+	PolarSandboxPack300GProductID string
+	PolarSandboxPack1TBProductID  string
 	InternalAPISecret            string   // shared secret protecting /v1/internal/*
 	ExternalReturnOrigins []string // allowlisted origins for external checkout return_url
 	PartnerSyncURL        string   // outbound webhook URL on partner (go_server) for plan activation sync
@@ -83,12 +89,18 @@ type Server struct {
 	polarPass90ProductID  string
 	polarPass180ProductID        string
 	polarPass365ProductID        string
+	polarPack100GProductID       string
+	polarPack300GProductID       string
+	polarPack1TBProductID        string
 	polarSandboxClient           *polar.Client
 	polarSandboxWebhookSecret    string
 	polarSandboxPass30ProductID  string
 	polarSandboxPass90ProductID  string
 	polarSandboxPass180ProductID string
 	polarSandboxPass365ProductID string
+	polarSandboxPack100GProductID string
+	polarSandboxPack300GProductID string
+	polarSandboxPack1TBProductID  string
 	healthMu                     sync.Mutex
 	healthCache                  paymentHealthResponse
 	healthCacheAt                time.Time
@@ -172,12 +184,18 @@ func NewWithOptions(st store.Store, opts Options) *Server {
 		polarPass90ProductID:  strings.TrimSpace(opts.PolarPass90ProductID),
 		polarPass180ProductID:        strings.TrimSpace(opts.PolarPass180ProductID),
 		polarPass365ProductID:        strings.TrimSpace(opts.PolarPass365ProductID),
+		polarPack100GProductID:       strings.TrimSpace(opts.PolarPack100GProductID),
+		polarPack300GProductID:       strings.TrimSpace(opts.PolarPack300GProductID),
+		polarPack1TBProductID:        strings.TrimSpace(opts.PolarPack1TBProductID),
 		polarSandboxClient:           polarSandboxCli,
 		polarSandboxWebhookSecret:    strings.TrimSpace(opts.PolarSandboxWebhookSecret),
 		polarSandboxPass30ProductID:  strings.TrimSpace(opts.PolarSandboxPass30ProductID),
 		polarSandboxPass90ProductID:  strings.TrimSpace(opts.PolarSandboxPass90ProductID),
 		polarSandboxPass180ProductID: strings.TrimSpace(opts.PolarSandboxPass180ProductID),
 		polarSandboxPass365ProductID: strings.TrimSpace(opts.PolarSandboxPass365ProductID),
+		polarSandboxPack100GProductID: strings.TrimSpace(opts.PolarSandboxPack100GProductID),
+		polarSandboxPack300GProductID: strings.TrimSpace(opts.PolarSandboxPack300GProductID),
+		polarSandboxPack1TBProductID:  strings.TrimSpace(opts.PolarSandboxPack1TBProductID),
 		internalAPISecret:            strings.TrimSpace(opts.InternalAPISecret),
 		externalReturnOrigins: parseAllowedOrigins(opts.ExternalReturnOrigins),
 		partnerSyncURL:        strings.TrimSpace(opts.PartnerSyncURL),
@@ -342,6 +360,7 @@ type meResponse struct {
 	ProjectLimit        int        `json:"project_limit"`
 	StorageUsedBytes    int64      `json:"storage_used_bytes"`
 	StorageLimitBytes   int64      `json:"storage_limit_bytes"`
+	ExtraStorageBytes   int64      `json:"extra_storage_bytes,omitempty"`
 	RetentionDays       int        `json:"retention_days"`
 	RetentionPolicy     string     `json:"retention_policy"`
 }
@@ -349,7 +368,7 @@ type meResponse struct {
 func (s *Server) storageLimitForRequest(r *http.Request) (int64, string) {
 	if u := userFromContext(r.Context()); u != nil {
 		tier := u.EffectiveTier(s.now())
-		return store.StorageLimitForTier(tier), tier
+		return store.StorageLimitForTier(tier) + u.ExtraStorageBytes, tier
 	}
 	return store.StorageLimitProBytes, "workspace-token"
 }
@@ -385,7 +404,8 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 			ProjectCount:        count,
 			ProjectLimit:        store.ProjectLimitForTier(tier),
 			StorageUsedBytes:    usedBytes,
-			StorageLimitBytes:   store.StorageLimitForTier(tier),
+			StorageLimitBytes:   store.StorageLimitForTier(tier) + u.ExtraStorageBytes,
+			ExtraStorageBytes:   u.ExtraStorageBytes,
 			RetentionDays:       store.RetentionDays,
 			RetentionPolicy:     retentionPolicy,
 		})

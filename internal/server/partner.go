@@ -229,8 +229,8 @@ func (s *Server) handleInternalCreatePaySession(w http.ResponseWriter, r *http.R
 	}
 	planKey := strings.ToLower(strings.TrimSpace(req.Plan))
 	if planKey != "" {
-		if _, ok := passPlans[planKey]; !ok {
-			writeError(w, http.StatusBadRequest, "unsupported plan (expected 30d, 90d, 180d, or 365d)")
+		if !isValidCheckoutPlan(planKey) {
+			writeError(w, http.StatusBadRequest, "unsupported plan (expected 30d, 90d, 180d, 365d, data_100g, data_300g, or data_1tb)")
 			return
 		}
 	}
@@ -482,10 +482,80 @@ type payPlanCard struct {
 	PriceUSD    int
 	Description string
 	Selected    bool
+	IsPack      bool
 }
 
-func buildPayPlanCards(selectedPlan string) []payPlanCard {
+func buildPayPlanCards(selectedPlan string, isPartner bool) []payPlanCard {
 	selectedPlan = strings.ToLower(strings.TrimSpace(selectedPlan))
+	if _, isPack := vaultPacks[selectedPlan]; isPack {
+		if isPartner {
+			return []payPlanCard{
+				{
+					Key:         "data_100g",
+					Tag:         "Top-Up",
+					Badge:       "+100 GB",
+					Title:       "+100 GB Bandwidth",
+					PriceUSD:    10,
+					Description: "100 GB extra download bandwidth — stacks with your 50 GB/day allowance and never expires.",
+					Selected:    selectedPlan == "data_100g",
+					IsPack:      true,
+				},
+				{
+					Key:         "data_300g",
+					Tag:         "Popular",
+					Badge:       "Save 10%",
+					Title:       "+300 GB Bandwidth",
+					PriceUSD:    27,
+					Description: "300 GB extra download bandwidth — stacks with your 50 GB/day allowance and never expires.",
+					Selected:    selectedPlan == "data_300g",
+					IsPack:      true,
+				},
+				{
+					Key:         "data_1tb",
+					Tag:         "Power Pack",
+					Badge:       "Save 20%",
+					Title:       "+1 TB Bandwidth",
+					PriceUSD:    80,
+					Description: "1,000 GB extra download bandwidth — stacks with your 50 GB/day allowance and never expires.",
+					Selected:    selectedPlan == "data_1tb",
+					IsPack:      true,
+				},
+			}
+		}
+		return []payPlanCard{
+			{
+				Key:         "data_100g",
+				Tag:         "Starter Pack",
+				Badge:       "+25 GB Storage",
+				Title:       "Vault Pack — Starter",
+				PriceUSD:    10,
+				Description: "+25 GB permanent storage & +100 GB sync transfer — stacks and never expires.",
+				Selected:    selectedPlan == "data_100g",
+				IsPack:      true,
+			},
+			{
+				Key:         "data_300g",
+				Tag:         "Popular",
+				Badge:       "+100 GB Storage",
+				Title:       "Vault Pack — Pro",
+				PriceUSD:    27,
+				Description: "+100 GB permanent storage & +300 GB sync transfer — stacks and never expires.",
+				Selected:    selectedPlan == "data_300g",
+				IsPack:      true,
+			},
+			{
+				Key:         "data_1tb",
+				Tag:         "Power Pack",
+				Badge:       "+350 GB Storage",
+				Title:       "Vault Pack — Team",
+				PriceUSD:    80,
+				Description: "+350 GB permanent storage & +1 TB sync transfer — stacks and never expires.",
+				Selected:    selectedPlan == "data_1tb",
+				IsPack:      true,
+			},
+		}
+	}
+
 	if _, ok := passPlans[selectedPlan]; !ok {
 		selectedPlan = "90d"
 	}
@@ -601,7 +671,7 @@ func (s *Server) handleExternalPayPage(w http.ResponseWriter, r *http.Request) {
 		accountEmail = u.Email
 	}
 
-	plans := buildPayPlanCards(selectedPlan)
+	plans := buildPayPlanCards(selectedPlan, sessionToken != "")
 	selectedCard := plans[0]
 	for _, p := range plans {
 		if p.Selected {

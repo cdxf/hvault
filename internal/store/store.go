@@ -110,6 +110,7 @@ type User struct {
 	MembershipExpiresAt *time.Time `json:"membership_expires_at,omitempty"`
 	BillingCustomerID   string     `json:"billing_customer_id,omitempty"`
 	CreemSubscriptionID string     `json:"-"`
+	ExtraStorageBytes   int64      `json:"extra_storage_bytes,omitempty"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
 }
@@ -270,6 +271,7 @@ type Store interface {
 	ProvisionExternalUser(ctx context.Context, newUserID, partner, externalUserID, email, name string, now time.Time) (User, ExternalUserLink, error)
 	ExtendUserPass(ctx context.Context, eventID, userID string, days int, creemCustomerID string, now time.Time) (time.Time, bool, error)
 	RevokeUserPass(ctx context.Context, userID string, now time.Time) error
+	AddUserExtraStorage(ctx context.Context, eventID, userID string, deltaBytes int64, creemCustomerID string, now time.Time) (int64, bool, error)
 	CreateAPIToken(ctx context.Context, userID, tokenHash, label string, now time.Time) error
 	LookupUserByTokenHash(ctx context.Context, tokenHash string, now time.Time) (User, error)
 

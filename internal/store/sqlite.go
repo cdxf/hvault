@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS users (
 	membership_expires_at TEXT NOT NULL DEFAULT '',
 	creem_customer_id TEXT NOT NULL DEFAULT '',
 	creem_subscription_id TEXT NOT NULL DEFAULT '',
+	extra_storage_bytes INTEGER NOT NULL DEFAULT 0,
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
@@ -203,6 +204,7 @@ func OpenSQLiteWithDataDir(dsn, dataDir string) (*SQLiteStore, error) {
 		`ALTER TABLE users ADD COLUMN membership_expires_at TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN creem_customer_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN creem_subscription_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN extra_storage_bytes INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE external_pay_sessions ADD COLUMN sandbox INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = db.Exec(alter)
@@ -878,11 +880,11 @@ func (s *SQLiteStore) UpsertGoogleUser(ctx context.Context, userID, googleSub, e
 	var existing User
 	var expiresStr, createdStr, updatedStr string
 	err = tx.QueryRowContext(ctx,
-		`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, created_at, updated_at
+		`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, extra_storage_bytes, created_at, updated_at
 		 FROM users WHERE google_sub = ?`,
 		googleSub,
 	).Scan(&existing.ID, &existing.GoogleSub, &existing.Email, &existing.Name, &existing.AvatarURL,
-		&existing.MembershipTier, &existing.MembershipStatus, &expiresStr, &existing.BillingCustomerID, &existing.CreemSubscriptionID, &createdStr, &updatedStr)
+		&existing.MembershipTier, &existing.MembershipStatus, &expiresStr, &existing.BillingCustomerID, &existing.CreemSubscriptionID, &existing.ExtraStorageBytes, &createdStr, &updatedStr)
 
 	if err == nil {
 		// Existing user: update profile fields.
@@ -910,11 +912,11 @@ func (s *SQLiteStore) UpsertGoogleUser(ctx context.Context, userID, googleSub, e
 	// Claim an auto-provisioned temporary account with matching email (google_sub LIKE 'pending:%').
 	if strings.TrimSpace(email) != "" {
 		err = tx.QueryRowContext(ctx,
-			`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, created_at, updated_at
+			`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, extra_storage_bytes, created_at, updated_at
 			 FROM users WHERE lower(email) = lower(?) AND google_sub LIKE ?`,
 			strings.TrimSpace(email), PendingGoogleSubPrefix+"%",
 		).Scan(&existing.ID, &existing.GoogleSub, &existing.Email, &existing.Name, &existing.AvatarURL,
-			&existing.MembershipTier, &existing.MembershipStatus, &expiresStr, &existing.BillingCustomerID, &existing.CreemSubscriptionID, &createdStr, &updatedStr)
+			&existing.MembershipTier, &existing.MembershipStatus, &expiresStr, &existing.BillingCustomerID, &existing.CreemSubscriptionID, &existing.ExtraStorageBytes, &createdStr, &updatedStr)
 		if err == nil {
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE users SET google_sub = ?, email = ?, name = ?, avatar_url = ?, updated_at = ? WHERE id = ?`,
@@ -969,11 +971,11 @@ func (s *SQLiteStore) GetUserByID(ctx context.Context, userID string) (User, err
 	var u User
 	var expiresStr, createdStr, updatedStr string
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, created_at, updated_at
+		`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, extra_storage_bytes, created_at, updated_at
 		 FROM users WHERE id = ?`,
 		userID,
 	).Scan(&u.ID, &u.GoogleSub, &u.Email, &u.Name, &u.AvatarURL,
-		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.BillingCustomerID, &u.CreemSubscriptionID, &createdStr, &updatedStr)
+		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.BillingCustomerID, &u.CreemSubscriptionID, &u.ExtraStorageBytes, &createdStr, &updatedStr)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrUserNotFound
 	}
@@ -1067,6 +1069,63 @@ func (s *SQLiteStore) RevokeUserPass(ctx context.Context, userID string, now tim
 	return nil
 }
 
+// AddUserExtraStorage idempotently adds (or subtracts on refund, clamped at 0)
+// permanent extra storage bytes for a user from a Vault Pack purchase.
+func (s *SQLiteStore) AddUserExtraStorage(ctx context.Context, eventID, userID string, deltaBytes int64, creemCustomerID string, now time.Time) (int64, bool, error) {
+	ts := now.UTC().Format(time.RFC3339Nano)
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if eventID != "" {
+		res, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO processed_webhooks (event_id, processed_at) VALUES (?, ?)`,
+			eventID, ts,
+		)
+		if err != nil {
+			return 0, false, fmt.Errorf("record webhook event: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			var existing int64
+			_ = tx.QueryRowContext(ctx, `SELECT extra_storage_bytes FROM users WHERE id = ?`, userID).Scan(&existing)
+			return existing, false, nil
+		}
+	}
+
+	var current int64
+	err = tx.QueryRowContext(ctx, `SELECT extra_storage_bytes FROM users WHERE id = ?`, userID).Scan(&current)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, ErrUserNotFound
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("lookup user extra storage: %w", err)
+	}
+
+	next := current + deltaBytes
+	if next < 0 {
+		next = 0
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE users
+		 SET extra_storage_bytes = ?,
+		     creem_customer_id = CASE WHEN ? != '' THEN ? ELSE creem_customer_id END,
+		     updated_at = ?
+		 WHERE id = ?`,
+		next, creemCustomerID, creemCustomerID, ts, userID,
+	); err != nil {
+		return 0, false, fmt.Errorf("update user extra storage: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, false, fmt.Errorf("commit tx: %w", err)
+	}
+	return next, true, nil
+}
+
 func (s *SQLiteStore) CreateAPIToken(ctx context.Context, userID, tokenHash, label string, now time.Time) error {
 	if label == "" {
 		label = "cli"
@@ -1087,13 +1146,13 @@ func (s *SQLiteStore) LookupUserByTokenHash(ctx context.Context, tokenHash strin
 	var u User
 	var expiresStr, createdStr, updatedStr string
 	err := s.db.QueryRowContext(ctx,
-		`SELECT u.id, u.google_sub, u.email, u.name, u.avatar_url, u.membership_tier, u.membership_status, u.membership_expires_at, u.creem_customer_id, u.creem_subscription_id, u.created_at, u.updated_at
+		`SELECT u.id, u.google_sub, u.email, u.name, u.avatar_url, u.membership_tier, u.membership_status, u.membership_expires_at, u.creem_customer_id, u.creem_subscription_id, u.extra_storage_bytes, u.created_at, u.updated_at
 		 FROM api_tokens t
 		 JOIN users u ON u.id = t.user_id
 		 WHERE t.token_hash = ?`,
 		tokenHash,
 	).Scan(&u.ID, &u.GoogleSub, &u.Email, &u.Name, &u.AvatarURL,
-		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.BillingCustomerID, &u.CreemSubscriptionID, &createdStr, &updatedStr)
+		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.BillingCustomerID, &u.CreemSubscriptionID, &u.ExtraStorageBytes, &createdStr, &updatedStr)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrTokenNotFound
 	}

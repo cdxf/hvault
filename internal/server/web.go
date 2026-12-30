@@ -652,7 +652,11 @@ func (s *Server) renderMemberPage(w http.ResponseWriter, r *http.Request, newTok
 	}
 
 	storageUsed, _ := s.store.TotalStorageBytes(r.Context(), user.ID)
-	storageLimit := store.StorageLimitForTier(effectiveTier)
+	storageLimit := store.StorageLimitForTier(effectiveTier) + user.ExtraStorageBytes
+	extraStorageText := ""
+	if user.ExtraStorageBytes > 0 {
+		extraStorageText = store.FormatBytes(user.ExtraStorageBytes)
+	}
 
 	data := struct {
 		PublicURL        string
@@ -665,6 +669,7 @@ func (s *Server) renderMemberPage(w http.ResponseWriter, r *http.Request, newTok
 		ProjectLimit     string
 		StorageUsedText  string
 		StorageLimitText string
+		ExtraStorageText string
 		RetentionText    string
 		NewToken         string
 		BillingEnabled   bool
@@ -680,6 +685,7 @@ func (s *Server) renderMemberPage(w http.ResponseWriter, r *http.Request, newTok
 		ProjectLimit:     limitText,
 		StorageUsedText:  store.FormatBytes(storageUsed),
 		StorageLimitText: store.FormatBytes(storageLimit),
+		ExtraStorageText: extraStorageText,
 		RetentionText:    retentionText,
 		NewToken:         newToken,
 		BillingEnabled:   s.polarClient != nil,

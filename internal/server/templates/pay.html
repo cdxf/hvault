@@ -59,7 +59,7 @@
         <div class="px-6 pt-6 pb-5 border-b border-gray-800 bg-gradient-to-b from-amber-950/30 to-gray-900">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-400/30 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-              Premium Membership
+              {{if .Selected.IsPack}}Bandwidth Top-Up{{else}}Premium Membership{{end}}
             </span>
             {{if .Selected.Badge}}
               <span class="rounded-full bg-emerald-900/60 border border-emerald-700/60 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
@@ -69,10 +69,14 @@
           </div>
 
           <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            {{if .IsPartner}}JavQuick / JavMovi{{else}}hvault Pro Pass{{end}} &mdash; {{.Selected.Title}}
+            {{if .IsPartner}}JavQuick / JavMovi{{else}}hvault{{end}} &mdash; {{.Selected.Title}}
           </h1>
           <p class="text-sm text-gray-400 mt-1">
-            One-time payment &middot; No recurring billing &middot; Unused days stack automatically
+            {{if .Selected.IsPack}}
+              One-time payment &middot; Stacks indefinitely &middot; Never expires
+            {{else}}
+              One-time payment &middot; No recurring billing &middot; Unused days stack automatically
+            {{end}}
           </p>
 
           <div class="mt-5 flex items-baseline justify-between gap-4 rounded-xl bg-gray-950/70 border border-gray-800 px-4 py-3.5">
@@ -91,8 +95,15 @@
 
         <!-- Included Benefits -->
         <div class="px-6 py-5 border-b border-gray-800">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Included with your {{.Selected.Title}} Plan</h2>
-          {{if .IsPartner}}
+          <h2 class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Included with your {{.Selected.Title}}</h2>
+          {{if .Selected.IsPack}}
+            <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-gray-300">
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> {{.Selected.Title}} added to your wallet</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Used only after your 50 GB/day allowance</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Stacks with multiple top-up purchases</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Never expires while saved on your account</li>
+            </ul>
+          {{else if .IsPartner}}
             <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-gray-300">
               <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Unlimited downloads/day &amp; no cooldown</li>
               <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> 50 GB daily bandwidth</li>

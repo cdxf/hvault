@@ -17,11 +17,11 @@ func (s *SQLiteStore) GetUserByEmail(ctx context.Context, email string) (User, e
 	var u User
 	var expiresStr, createdStr, updatedStr string
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, created_at, updated_at
+		`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, extra_storage_bytes, created_at, updated_at
 		 FROM users WHERE lower(email) = lower(?)`,
 		email,
 	).Scan(&u.ID, &u.GoogleSub, &u.Email, &u.Name, &u.AvatarURL,
-		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.BillingCustomerID, &u.CreemSubscriptionID, &createdStr, &updatedStr)
+		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.BillingCustomerID, &u.CreemSubscriptionID, &u.ExtraStorageBytes, &createdStr, &updatedStr)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrUserNotFound
 	}
@@ -89,11 +89,11 @@ func (s *SQLiteStore) ProvisionExternalUser(ctx context.Context, newUserID, part
 	if email != "" {
 		var expiresStr, createdStr, updatedStr string
 		err = tx.QueryRowContext(ctx,
-			`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, created_at, updated_at
+			`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, extra_storage_bytes, created_at, updated_at
 			 FROM users WHERE lower(email) = lower(?)`,
 			email,
 		).Scan(&targetUser.ID, &targetUser.GoogleSub, &targetUser.Email, &targetUser.Name, &targetUser.AvatarURL,
-			&targetUser.MembershipTier, &targetUser.MembershipStatus, &expiresStr, &targetUser.BillingCustomerID, &targetUser.CreemSubscriptionID, &createdStr, &updatedStr)
+			&targetUser.MembershipTier, &targetUser.MembershipStatus, &expiresStr, &targetUser.BillingCustomerID, &targetUser.CreemSubscriptionID, &targetUser.ExtraStorageBytes, &createdStr, &updatedStr)
 		if err == nil {
 			targetUser.MembershipExpiresAt = parseOptionalTime(expiresStr)
 			targetUser.CreatedAt, _ = time.Parse(time.RFC3339Nano, createdStr)
@@ -185,11 +185,11 @@ func scanUserRowTx(ctx context.Context, tx *sql.Tx, userID string) (User, error)
 	var u User
 	var expiresStr, createdStr, updatedStr string
 	err := tx.QueryRowContext(ctx,
-		`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, created_at, updated_at
+		`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, extra_storage_bytes, created_at, updated_at
 		 FROM users WHERE id = ?`,
 		userID,
 	).Scan(&u.ID, &u.GoogleSub, &u.Email, &u.Name, &u.AvatarURL,
-		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.BillingCustomerID, &u.CreemSubscriptionID, &createdStr, &updatedStr)
+		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.BillingCustomerID, &u.CreemSubscriptionID, &u.ExtraStorageBytes, &createdStr, &updatedStr)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrUserNotFound
 	}

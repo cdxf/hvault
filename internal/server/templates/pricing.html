@@ -141,6 +141,90 @@
       </div>
     </div>
 
+    <!-- Stackable Vault Packs -->
+    <section class="mt-14">
+      <div class="max-w-2xl mb-6">
+        <div class="inline-flex items-center gap-2 bg-amber-50 border border-amber-300 text-amber-900 font-mono text-xs font-medium px-3 py-1 rounded-full mb-3">
+          <span class="w-2 h-2 rounded-full bg-zinc-900"></span>
+          One-Time Add-Ons &middot; Never Expire
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 mb-2">
+          Need more storage &amp; artifact sync?
+        </h2>
+        <p class="text-sm sm:text-base font-medium text-zinc-900/85">
+          Stack permanent extra vault storage and sync transfer onto your account for large datasets, build artifacts, recordings, and external files.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <!-- Starter Pack -->
+        <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span class="font-mono text-xs uppercase tracking-wider text-zinc-500 font-semibold">Vault Pack</span>
+              <span class="bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-medium px-2 py-0.5 rounded-full">+25 GB Storage</span>
+            </div>
+            <h3 class="text-xl font-extrabold tracking-tight text-zinc-900">Starter</h3>
+            <div class="font-mono text-3xl font-extrabold tracking-tight text-zinc-900 mt-3 mb-1">$10 <span class="font-sans text-xs font-medium text-zinc-500">one-time</span></div>
+            <p class="text-sm text-zinc-600 mb-5">Great for attaching logs, screenshots, and medium scratch archives.</p>
+            <ul class="space-y-2 text-sm text-zinc-700 mb-6">
+              <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span><strong>+25 GB</strong> permanent vault storage</span></li>
+              <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span><strong>+100 GB</strong> artifact sync transfer</span></li>
+              <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Stacks indefinitely &middot; never expires</span></li>
+            </ul>
+          </div>
+          <a href="{{if .SignedIn}}/pay?plan=data_100g{{else}}/auth/web/login{{end}}" hx-boost="false"
+            class="w-full inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-sm px-4 py-2.5 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_#18181b] hover:bg-amber-50 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-all">
+            Add Starter Pack — $10
+          </a>
+        </div>
+
+        <!-- Pro Pack (Popular) -->
+        <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] ring-4 ring-zinc-900/15 p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span class="font-mono text-xs uppercase tracking-wider text-zinc-900 font-bold">Popular</span>
+              <span class="bg-zinc-900 text-[#FFD23F] font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full">Save 10%</span>
+            </div>
+            <h3 class="text-xl font-extrabold tracking-tight text-zinc-900">Pro</h3>
+            <div class="font-mono text-3xl font-extrabold tracking-tight text-zinc-900 mt-3 mb-1">$27 <span class="font-sans text-xs font-medium text-zinc-500">one-time</span></div>
+            <p class="text-sm text-zinc-600 mb-5">Built for multi-repo agent workflows and large binary attachments.</p>
+            <ul class="space-y-2 text-sm text-zinc-700 mb-6">
+              <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span><strong>+100 GB</strong> permanent vault storage</span></li>
+              <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span><strong>+300 GB</strong> artifact sync transfer</span></li>
+              <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Stacks indefinitely &middot; never expires</span></li>
+            </ul>
+          </div>
+          <a href="{{if .SignedIn}}/pay?plan=data_300g{{else}}/auth/web/login{{end}}" hx-boost="false"
+            class="w-full inline-flex items-center justify-center bg-zinc-900 text-white font-semibold text-sm px-4 py-2.5 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_rgba(24,24,27,0.35)] hover:-translate-y-0.5 active:translate-y-0.5 transition-all">
+            Add Pro Pack — $27
+          </a>
+        </div>
+
+        <!-- Team Pack -->
+        <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span class="font-mono text-xs uppercase tracking-wider text-zinc-900 font-bold">Power</span>
+              <span class="bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-medium px-2 py-0.5 rounded-full">Save 20%</span>
+            </div>
+            <h3 class="text-xl font-extrabold tracking-tight text-zinc-900">Team</h3>
+            <div class="font-mono text-3xl font-extrabold tracking-tight text-zinc-900 mt-3 mb-1">$80 <span class="font-sans text-xs font-medium text-zinc-500">one-time</span></div>
+            <p class="text-sm text-zinc-600 mb-5">High-capacity vault storage for datasets, CI artifacts, and recordings.</p>
+            <ul class="space-y-2 text-sm text-zinc-700 mb-6">
+              <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span><strong>+350 GB</strong> permanent vault storage</span></li>
+              <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span><strong>+1 TB</strong> artifact sync transfer</span></li>
+              <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Stacks indefinitely &middot; never expires</span></li>
+            </ul>
+          </div>
+          <a href="{{if .SignedIn}}/pay?plan=data_1tb{{else}}/auth/web/login{{end}}" hx-boost="false"
+            class="w-full inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-sm px-4 py-2.5 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_#18181b] hover:bg-amber-50 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-all">
+            Add Team Pack — $80
+          </a>
+        </div>
+      </div>
+    </section>
+
     <p class="mt-6 font-mono text-xs text-zinc-900/75 text-center">
       Payments securely processed by Polar. One-time passes never auto-renew.
     </p>

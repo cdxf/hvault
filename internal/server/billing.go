@@ -20,11 +20,32 @@ type passPlan struct {
 	PriceUSD int
 }
 
+type vaultPack struct {
+	Key          string
+	StorageBytes int64
+	TransferGB   int
+	PriceUSD     int
+}
+
 var passPlans = map[string]passPlan{
 	"30d":  {Key: "30d", Days: 30, PriceUSD: 15},
 	"90d":  {Key: "90d", Days: 90, PriceUSD: 40},
 	"180d": {Key: "180d", Days: 180, PriceUSD: 75},
 	"365d": {Key: "365d", Days: 365, PriceUSD: 145},
+}
+
+var vaultPacks = map[string]vaultPack{
+	"data_100g": {Key: "data_100g", StorageBytes: 25 << 30, TransferGB: 100, PriceUSD: 10},
+	"data_300g": {Key: "data_300g", StorageBytes: 100 << 30, TransferGB: 300, PriceUSD: 27},
+	"data_1tb":  {Key: "data_1tb", StorageBytes: 350 << 30, TransferGB: 1000, PriceUSD: 80},
+}
+
+func isValidCheckoutPlan(planKey string) bool {
+	if _, ok := passPlans[planKey]; ok {
+		return true
+	}
+	_, ok := vaultPacks[planKey]
+	return ok
 }
 
 func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
@@ -73,21 +94,34 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	planKey := strings.ToLower(strings.TrimSpace(r.FormValue("plan")))
-	plan, exists := passPlans[planKey]
-	if !exists {
-		fail(http.StatusBadRequest, "Unsupported pass plan requested (expected 30d, 90d, 180d, or 365d).")
+	plan, isPass := passPlans[planKey]
+	pack, isPack := vaultPacks[planKey]
+	if !isPass && !isPack {
+		fail(http.StatusBadRequest, "Unsupported plan requested (expected 30d, 90d, 180d, 365d, data_100g, data_300g, or data_1tb).")
 		return
 	}
 
 	var prodID string
 	if useSandbox {
-		prodID = s.sandboxProductIDForPlan(plan.Key)
+		prodID = s.sandboxProductIDForPlan(planKey)
 	} else {
-		prodID = s.productIDForPlan(plan.Key)
+		prodID = s.productIDForPlan(planKey)
 	}
 	if prodID == "" {
-		fail(http.StatusServiceUnavailable, "This pass plan is not configured yet on this server (missing Polar product ID).")
+		fail(http.StatusServiceUnavailable, "This plan is not configured yet on this server (missing Polar product ID).")
 		return
+	}
+
+	meta := map[string]string{
+		"referenceId": user.ID,
+		"plan":        planKey,
+	}
+	if isPass {
+		meta["days"] = strconv.Itoa(plan.Days)
+	} else {
+		meta["kind"] = "pack"
+		meta["storage_bytes"] = strconv.FormatInt(pack.StorageBytes, 10)
+		meta["transfer_gb"] = strconv.Itoa(pack.TransferGB)
 	}
 
 	baseURL := normalizeCheckoutBaseURL(s.resolvePublicURL(r))
@@ -97,11 +131,7 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 		ExternalCustomerID: user.ID,
 		SuccessURL:         baseURL + "/member?checkout=success",
 		EmbedOrigin:        baseURL,
-		Metadata: map[string]string{
-			"referenceId": user.ID,
-			"plan":        plan.Key,
-			"days":        strconv.Itoa(plan.Days),
-		},
+		Metadata:           meta,
 	}
 
 	checkout, err := polarCli.CreateCheckout(r.Context(), req)
@@ -146,6 +176,12 @@ func (s *Server) productIDForPlan(planKey string) string {
 		return s.polarPass180ProductID
 	case "365d":
 		return s.polarPass365ProductID
+	case "data_100g":
+		return s.polarPack100GProductID
+	case "data_300g":
+		return s.polarPack300GProductID
+	case "data_1tb":
+		return s.polarPack1TBProductID
 	default:
 		return ""
 	}
@@ -161,6 +197,12 @@ func (s *Server) sandboxProductIDForPlan(planKey string) string {
 		return s.polarSandboxPass180ProductID
 	case "365d":
 		return s.polarSandboxPass365ProductID
+	case "data_100g":
+		return s.polarSandboxPack100GProductID
+	case "data_300g":
+		return s.polarSandboxPack300GProductID
+	case "data_1tb":
+		return s.polarSandboxPack1TBProductID
 	default:
 		return ""
 	}
@@ -429,6 +471,31 @@ func (s *Server) handlePolarWebhook(w http.ResponseWriter, r *http.Request) {
 	if eventID == "" {
 		eventID = strings.TrimSpace(order.ID)
 	}
+	if pack, isPack := s.resolveVaultPack(order); isPack {
+		switch evt.Type {
+		case "order.paid":
+			if refID != "" {
+				_, applied, err := s.store.AddUserExtraStorage(r.Context(), eventID, refID, pack.StorageBytes, customerID, now)
+				if err == nil && applied {
+					s.enqueuePartnerSyncForUser(r.Context(), eventID, refID, store.SyncActionActivate, pack.Key, 0, strings.TrimSpace(order.ID), now)
+				}
+			}
+		case "order.refunded":
+			if refID != "" {
+				revokeEventID := eventID
+				if revokeEventID != "" {
+					revokeEventID = revokeEventID + ":refund"
+				}
+				_, applied, err := s.store.AddUserExtraStorage(r.Context(), revokeEventID, refID, -pack.StorageBytes, customerID, now)
+				if err == nil && applied {
+					s.enqueuePartnerSyncForUser(r.Context(), revokeEventID, refID, store.SyncActionRevoke, pack.Key, 0, strings.TrimSpace(order.ID), now)
+				}
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"received": true})
+		return
+	}
+
 	days := s.resolvePassDays(order)
 	planKey := s.resolvePassPlan(order, days)
 
@@ -453,6 +520,38 @@ func (s *Server) handlePolarWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]bool{"received": true})
+}
+
+func (s *Server) resolveVaultPack(order polarOrderData) (vaultPack, bool) {
+	if planKey := strings.ToLower(stringFromMetadata(order.Metadata, "plan")); planKey != "" {
+		if pack, ok := vaultPacks[planKey]; ok {
+			return pack, true
+		}
+	}
+	prodID := strings.TrimSpace(order.ProductID)
+	prodName := ""
+	if order.Product != nil {
+		if prodID == "" {
+			prodID = strings.TrimSpace(order.Product.ID)
+		}
+		prodName = strings.ToLower(order.Product.Name)
+	}
+	switch {
+	case (s.polarPack1TBProductID != "" && prodID == s.polarPack1TBProductID) || (s.polarSandboxPack1TBProductID != "" && prodID == s.polarSandboxPack1TBProductID):
+		return vaultPacks["data_1tb"], true
+	case (s.polarPack300GProductID != "" && prodID == s.polarPack300GProductID) || (s.polarSandboxPack300GProductID != "" && prodID == s.polarSandboxPack300GProductID):
+		return vaultPacks["data_300g"], true
+	case (s.polarPack100GProductID != "" && prodID == s.polarPack100GProductID) || (s.polarSandboxPack100GProductID != "" && prodID == s.polarSandboxPack100GProductID):
+		return vaultPacks["data_100g"], true
+	case strings.Contains(prodName, "vault pack") && (strings.Contains(prodName, "team") || strings.Contains(prodName, "350")):
+		return vaultPacks["data_1tb"], true
+	case strings.Contains(prodName, "vault pack") && (strings.Contains(prodName, "pro") || strings.Contains(prodName, "100")):
+		return vaultPacks["data_300g"], true
+	case strings.Contains(prodName, "vault pack") && (strings.Contains(prodName, "starter") || strings.Contains(prodName, "25")):
+		return vaultPacks["data_100g"], true
+	default:
+		return vaultPack{}, false
+	}
 }
 
 func (s *Server) resolvePassPlan(order polarOrderData, days int) string {
