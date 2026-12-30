@@ -22,12 +22,12 @@ go build -o hvault ./cmd/hvault
 **With Google OAuth (recommended for production):**
 
 Configure an OAuth 2.0 Web Client in Google Cloud Console with authorized redirect URI:
-`<HVAULT_PUBLIC_URL>/auth/google/callback` (e.g., `http://localhost:8080/auth/google/callback`).
+`<HVAULT_PUBLIC_URL>/auth/google/callback` (e.g., `https://hvault.top/auth/google/callback`).
 
 ```sh
 GOOGLE_CLIENT_ID="your-client-id.apps.googleusercontent.com" \
 GOOGLE_CLIENT_SECRET="your-client-secret" \
-HVAULT_PUBLIC_URL="http://localhost:8080" \
+HVAULT_PUBLIC_URL="https://hvault.top" \
 ./hvaultd --addr :8080 --db hvault.db
 ```
 
@@ -55,12 +55,12 @@ creem listen --forward-to http://localhost:8080/v1/webhooks/creem
 
 ### 3. Landing Page, Script Install & Member Portal
 
-Once `hvaultd` is running, open `http://localhost:8080/` in your browser:
+Once `hvaultd` is running, open `https://hvault.top/` in your browser:
 
 - **`/`** — Landing page introducing `hvault`, one-liner install script, and membership tiers.
 - **`/login.sh`** (also `/install.sh`) — Hosted shell script pre-configured for your server URL:
   ```sh
-  curl -fsSL http://localhost:8080/login.sh | bash
+  curl -fsSL https://hvault.top/login.sh | bash
   ```
 - **`/member`** — Member portal (Google Sign-In) showing your membership tier, project quota, projects list, and manual API token generator.
 
@@ -72,7 +72,7 @@ You can also run the local repo script or built-in CLI command directly:
 hvault login
 ```
 
-1. The script prints a URL (e.g. `http://localhost:8080/auth/login?session=...`).
+1. The script prints a URL (e.g. `https://hvault.top/auth/login?session=...`).
 2. Open the URL in your browser and click **Continue with Google** to sign in or register.
 3. New users start on the **Free** tier (`5` projects, `100 MB` total storage, `30`-day retention). One-time passes (**30 Days — $15**, **90 Days — $40**, **180 Days — $75**, **365 Days — $145**) unlock unlimited projects, `10 GB` total storage, and `30`-day retention after the pass ends — with no auto-renewal and automatic stacking onto remaining time.
 4. Once completed, your terminal receives a one-time API token and saves it to `~/.hvault/config` (`chmod 600`).

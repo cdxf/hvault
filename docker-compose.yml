@@ -3,17 +3,17 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: hvault:latest
+    image: ghcr.io/cdxf/hvault:latest
     container_name: hvaultd
     restart: unless-stopped
     ports:
-      - "${HVAULT_PORT:-8080}:8080"
+      - "127.0.0.1:${HVAULT_PORT:-8090}:8080"
     environment:
       HVAULT_ADDR: ":8080"
       HVAULT_DB: "/data/hvault.db"
       HVAULT_DATA_DIR: "/data/files"
       HVAULT_BIN_DIR: "/opt/hvault/bin"
-      HVAULT_PUBLIC_URL: "${HVAULT_PUBLIC_URL:-http://localhost:8080}"
+      HVAULT_PUBLIC_URL: "${HVAULT_PUBLIC_URL:-https://hvault.top}"
       HVAULT_SESSION_SECRET: "${HVAULT_SESSION_SECRET:-}"
       HVAULT_DEV_AUTH: "${HVAULT_DEV_AUTH:-false}"
       HVAULT_TOKENS: "${HVAULT_TOKENS:-}"
@@ -34,6 +34,17 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: hvault-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      hvaultd:
+        condition: service_healthy
+    profiles:
+      - tunnel
 
 volumes:
   hvault_data:

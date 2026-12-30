@@ -908,7 +908,7 @@ Usage:
 
 Configuration:
   HVAULT_TOKEN         Bearer API token (required)
-  HVAULT_API_URL       API base URL (default: http://localhost:8080)
+  HVAULT_API_URL       API base URL (default: https://hvault.top)
   HVAULT_AGENT         Default agent name (optional)
   HVAULT_AUTO_UPGRADE  Set to 0 or false to disable automatic daily CLI upgrades
   ~/.hvault/config     Optional config file (key=value or JSON)

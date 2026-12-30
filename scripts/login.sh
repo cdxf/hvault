@@ -4,9 +4,9 @@ set -euo pipefail
 # hvault installer + Google login script
 # Usage:
 #   ./scripts/login.sh
-#   HVAULT_API_URL=https://hvault.example.com ./scripts/login.sh
+#   HVAULT_API_URL=https://hvault.top ./scripts/login.sh
 
-API_URL="${HVAULT_API_URL:-http://localhost:8080}"
+API_URL="${HVAULT_API_URL:-https://hvault.top}"
 API_URL="${API_URL%/}"
 INSTALL_DIR="${HVAULT_INSTALL_DIR:-${HOME}/.hvault/bin}"
 

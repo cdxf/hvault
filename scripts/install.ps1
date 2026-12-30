@@ -1,5 +1,5 @@
 param(
-    [string]$ApiUrl = $(if ($env:HVAULT_API_URL) { $env:HVAULT_API_URL } else { "http://localhost:8080" }),
+    [string]$ApiUrl = $(if ($env:HVAULT_API_URL) { $env:HVAULT_API_URL } else { "https://hvault.top" }),
     [string]$InstallDir = $(if ($env:HVAULT_INSTALL_DIR) { $env:HVAULT_INSTALL_DIR } else { Join-Path $HOME ".hvault\bin" })
 )
 

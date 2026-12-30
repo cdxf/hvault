@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const DefaultAPIURL = "http://localhost:8080"
+const DefaultAPIURL = "https://hvault.top"
 
 // Config holds CLI authentication and connection settings.
 type Config struct {
