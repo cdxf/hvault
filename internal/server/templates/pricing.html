@@ -1,0 +1,151 @@
+{{define "pricing"}}<!doctype html>
+<html lang="en">
+<head>
+  <title>Pricing — hvault</title>
+  {{template "head_assets" .}}
+</head>
+<body class="bg-[#FFD23F] text-zinc-900 min-h-screen antialiased selection:bg-zinc-900 selection:text-[#FFD23F] relative overflow-x-hidden" hx-boost="true">
+  <div class="htmx-bar"></div>
+  <div class="halftone-layer" aria-hidden="true"></div>
+
+  {{template "site_header" .}}
+
+  <main class="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 pt-8 sm:pt-12 pb-8">
+    <section class="max-w-3xl mb-10">
+      <div class="inline-flex items-center gap-2 bg-amber-50 border border-amber-300 text-amber-900 font-mono text-xs font-medium px-3 py-1 rounded-full mb-5">
+        <span class="w-2 h-2 rounded-full bg-zinc-900"></span>
+        No Subscriptions &middot; No Auto-Renewals
+      </div>
+      <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.05] text-zinc-900 mb-4">
+        Simple, one-time pricing.
+      </h1>
+      <p class="text-lg sm:text-xl font-bold text-zinc-900/90 leading-snug max-w-2xl">
+        Start free with 5 projects and 100 MB of storage (30-day retention). Grab a one-time pass for unlimited projects, 10 GB of scratch &amp; external file storage, and 30-day post-pass retention — extra passes stack automatically.
+      </p>
+    </section>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <!-- Free -->
+      <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="font-mono text-xs uppercase tracking-wider text-zinc-500 font-semibold">Starter</span>
+            <span class="bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-medium px-2 py-0.5 rounded-full">Free</span>
+          </div>
+          <h2 class="text-xl font-extrabold tracking-tight text-zinc-900">Free</h2>
+          <div class="font-mono text-3xl font-extrabold tracking-tight text-zinc-900 mt-3 mb-1">$0 <span class="font-sans text-xs font-medium text-zinc-500">forever</span></div>
+          <p class="text-sm text-zinc-600 mb-5">Everything you need to try cross-agent handoffs.</p>
+          <ul class="space-y-2 text-sm text-zinc-700 mb-6">
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Up to 5 active projects</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>100 MB total storage (handoffs + files)</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>30-day data retention</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Immutable version history</span></li>
+          </ul>
+        </div>
+        <a href="{{if .SignedIn}}/member{{else}}/auth/web/login{{end}}" {{if not .SignedIn}}hx-boost="false"{{end}}
+          class="w-full inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-sm px-4 py-2.5 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_#18181b] hover:bg-amber-50 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-all">
+          Start Free
+        </a>
+      </div>
+
+      <!-- 30 Days -->
+      <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="font-mono text-xs uppercase tracking-wider text-zinc-500 font-semibold">Pass</span>
+            <span class="bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-medium px-2 py-0.5 rounded-full">1 Month</span>
+          </div>
+          <h2 class="text-xl font-extrabold tracking-tight text-zinc-900">30 Days</h2>
+          <div class="font-mono text-3xl font-extrabold tracking-tight text-zinc-900 mt-3 mb-1">$15 <span class="font-sans text-xs font-medium text-zinc-500">one-time</span></div>
+          <p class="text-sm text-zinc-600 mb-5">30 days of unlimited handoffs and 10 GB storage.</p>
+          <ul class="space-y-2 text-sm text-zinc-700 mb-6">
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Unlimited active projects</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>10 GB total storage</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Retained 30d after pass ends</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>No auto-renewal &middot; stacks</span></li>
+          </ul>
+        </div>
+        <a href="{{if .SignedIn}}/member{{else}}/auth/web/login{{end}}" {{if not .SignedIn}}hx-boost="false"{{end}}
+          class="w-full inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-sm px-4 py-2.5 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_#18181b] hover:bg-amber-50 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-all">
+          Get 30-Day Pass
+        </a>
+      </div>
+
+      <!-- 90 Days (Featured) -->
+      <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] ring-4 ring-zinc-900/15 p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="font-mono text-xs uppercase tracking-wider text-zinc-900 font-bold">Popular</span>
+            <span class="bg-zinc-900 text-[#FFD23F] font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full">Save $5</span>
+          </div>
+          <h2 class="text-xl font-extrabold tracking-tight text-zinc-900">90 Days</h2>
+          <div class="font-mono text-3xl font-extrabold tracking-tight text-zinc-900 mt-3 mb-1">$40 <span class="font-sans text-xs font-medium text-zinc-500">one-time</span></div>
+          <p class="text-sm text-zinc-600 mb-5">90 days of unlimited handoffs — save $5 vs 30-day passes.</p>
+          <ul class="space-y-2 text-sm text-zinc-700 mb-6">
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Unlimited active projects</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>10 GB total storage</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Retained 30d after pass ends</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>No auto-renewal &middot; stacks</span></li>
+          </ul>
+        </div>
+        <a href="{{if .SignedIn}}/member{{else}}/auth/web/login{{end}}" {{if not .SignedIn}}hx-boost="false"{{end}}
+          class="w-full inline-flex items-center justify-center bg-zinc-900 text-white font-semibold text-sm px-4 py-2.5 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_rgba(24,24,27,0.35)] hover:-translate-y-0.5 active:translate-y-0.5 transition-all">
+          Get 90-Day Pass
+        </a>
+      </div>
+
+      <!-- 180 Days -->
+      <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="font-mono text-xs uppercase tracking-wider text-zinc-500 font-semibold">Pass</span>
+            <span class="bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-medium px-2 py-0.5 rounded-full">6 Months</span>
+          </div>
+          <h2 class="text-xl font-extrabold tracking-tight text-zinc-900">180 Days</h2>
+          <div class="font-mono text-3xl font-extrabold tracking-tight text-zinc-900 mt-3 mb-1">$75 <span class="font-sans text-xs font-medium text-zinc-500">one-time</span></div>
+          <p class="text-sm text-zinc-600 mb-5">180 days of unlimited handoffs ($12.50/mo equivalent).</p>
+          <ul class="space-y-2 text-sm text-zinc-700 mb-6">
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Unlimited active projects</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>10 GB total storage</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Retained 30d after pass ends</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>No auto-renewal &middot; stacks</span></li>
+          </ul>
+        </div>
+        <a href="{{if .SignedIn}}/member{{else}}/auth/web/login{{end}}" {{if not .SignedIn}}hx-boost="false"{{end}}
+          class="w-full inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-sm px-4 py-2.5 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_#18181b] hover:bg-amber-50 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-all">
+          Get 180-Day Pass
+        </a>
+      </div>
+
+      <!-- 365 Days -->
+      <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <span class="font-mono text-xs uppercase tracking-wider text-zinc-900 font-bold">Best Value</span>
+            <span class="bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-medium px-2 py-0.5 rounded-full">1 Year</span>
+          </div>
+          <h2 class="text-xl font-extrabold tracking-tight text-zinc-900">365 Days</h2>
+          <div class="font-mono text-3xl font-extrabold tracking-tight text-zinc-900 mt-3 mb-1">$145 <span class="font-sans text-xs font-medium text-zinc-500">one-time</span></div>
+          <p class="text-sm text-zinc-600 mb-5">Full year of unlimited handoffs and 10 GB storage (~$12/mo).</p>
+          <ul class="space-y-2 text-sm text-zinc-700 mb-6">
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Unlimited active projects</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>10 GB total storage</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>Retained 30d after pass ends</span></li>
+            <li class="flex items-start gap-2"><span class="font-mono font-bold text-zinc-900">&check;</span><span>No auto-renewal &middot; stacks</span></li>
+          </ul>
+        </div>
+        <a href="{{if .SignedIn}}/member{{else}}/auth/web/login{{end}}" {{if not .SignedIn}}hx-boost="false"{{end}}
+          class="w-full inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-sm px-4 py-2.5 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_#18181b] hover:bg-amber-50 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-all">
+          Get 365-Day Pass
+        </a>
+      </div>
+    </div>
+
+    <p class="mt-6 font-mono text-xs text-zinc-900/75 text-center">
+      Payments securely processed by Creem. One-time passes never auto-renew.
+    </p>
+  </main>
+
+  {{template "site_footer" .}}
+</body>
+</html>{{end}}

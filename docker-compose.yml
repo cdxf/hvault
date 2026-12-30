@@ -1,0 +1,39 @@
+services:
+  hvaultd:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hvault:latest
+    container_name: hvaultd
+    restart: unless-stopped
+    ports:
+      - "${HVAULT_PORT:-8080}:8080"
+    environment:
+      HVAULT_ADDR: ":8080"
+      HVAULT_DB: "/data/hvault.db"
+      HVAULT_DATA_DIR: "/data/files"
+      HVAULT_BIN_DIR: "/opt/hvault/bin"
+      HVAULT_PUBLIC_URL: "${HVAULT_PUBLIC_URL:-http://localhost:8080}"
+      HVAULT_SESSION_SECRET: "${HVAULT_SESSION_SECRET:-}"
+      HVAULT_DEV_AUTH: "${HVAULT_DEV_AUTH:-false}"
+      HVAULT_TOKENS: "${HVAULT_TOKENS:-}"
+      HVAULT_RETENTION_INTERVAL: "${HVAULT_RETENTION_INTERVAL:-1h}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+      CREEM_API_KEY: "${CREEM_API_KEY:-}"
+      CREEM_WEBHOOK_SECRET: "${CREEM_WEBHOOK_SECRET:-}"
+      CREEM_PASS_30D_PRODUCT_ID: "${CREEM_PASS_30D_PRODUCT_ID:-}"
+      CREEM_PASS_90D_PRODUCT_ID: "${CREEM_PASS_90D_PRODUCT_ID:-}"
+      CREEM_PASS_180D_PRODUCT_ID: "${CREEM_PASS_180D_PRODUCT_ID:-}"
+      CREEM_PASS_365D_PRODUCT_ID: "${CREEM_PASS_365D_PRODUCT_ID:-}"
+    volumes:
+      - hvault_data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  hvault_data:

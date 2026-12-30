@@ -1,0 +1,15 @@
+# Binaries
+hvault
+hvault.exe
+hvaultd
+hvaultd.exe
+/bin/
+
+# Local SQLite database files and attached file blobs
+*.db
+*.db-shm
+*.db-wal
+hvault_files/
+
+# Local handoff cache
+.hvault/

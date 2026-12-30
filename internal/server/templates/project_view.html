@@ -1,0 +1,146 @@
+{{define "project_view"}}<!doctype html>
+<html lang="en">
+<head>
+  <title>{{.Project.Name}} (v{{.Snapshot.Version}}) — hvault</title>
+  {{template "head_assets" .}}
+</head>
+<body class="bg-[#FFD23F] text-zinc-900 min-h-screen antialiased selection:bg-zinc-900 selection:text-[#FFD23F] relative overflow-x-hidden" hx-boost="true">
+  <div class="htmx-bar"></div>
+  <div class="halftone-layer" aria-hidden="true"></div>
+
+  <header class="relative z-20 max-w-5xl mx-auto px-5 sm:px-8 pt-6 pb-4 flex flex-wrap items-center justify-between gap-4">
+    <a href="/" class="inline-flex items-center gap-3">
+      <span class="w-9 h-9 rounded-xl bg-zinc-900 text-white flex items-center justify-center font-mono font-bold text-sm border-2 border-zinc-900 shadow-[2px_2px_0px_0px_rgba(24,24,27,0.35)]">
+        <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="2.5" width="10" height="11" rx="1.5"/>
+          <path d="M6 6h4M6 9h3"/>
+        </svg>
+      </span>
+      <span class="text-xl font-extrabold tracking-tight text-zinc-900">hvault</span>
+    </a>
+
+    <nav class="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs sm:text-[13px] text-zinc-900">
+      <a href="/member" class="uppercase tracking-wider hover:underline underline-offset-4 decoration-2">Portal</a>
+      <a href="/pricing" class="uppercase tracking-wider hover:underline underline-offset-4 decoration-2">Pricing</a>
+      <span class="hidden sm:inline-block bg-amber-50 border border-amber-300 text-amber-900 px-2.5 py-1 rounded-full text-xs">{{.User.Email}}</span>
+      <form method="POST" action="/auth/logout" hx-boost="false" class="m-0">
+        <button type="submit" class="bg-white text-zinc-900 font-semibold px-3 py-1.5 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 transition-all cursor-pointer">Sign out</button>
+      </form>
+    </nav>
+  </header>
+
+  <main class="relative z-10 max-w-5xl mx-auto px-5 sm:px-8 pt-4 pb-8">
+    <a href="/member" class="inline-flex items-center gap-1.5 font-mono text-xs font-semibold bg-white text-zinc-900 px-3 py-1.5 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 mb-5 transition-all">
+      &larr; Back to Member Portal
+    </a>
+
+    <div id="snapshot-shell">
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-5">
+        <div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-zinc-900">{{.Project.Name}}</h1>
+            <span class="bg-zinc-900 text-[#FFD23F] font-mono text-xs font-bold px-2.5 py-1 rounded-full">v{{.Snapshot.Version}}</span>
+            <span class="bg-amber-50 border border-amber-300 text-amber-900 font-mono text-xs font-semibold uppercase px-2.5 py-1 rounded-full">{{.Project.Status}}</span>
+          </div>
+          <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-zinc-900/80">
+            <span>Agent: <strong class="text-zinc-900">{{if .Snapshot.LastAgent}}{{.Snapshot.LastAgent}}{{else}}-{{end}}</strong></span>
+            <span>Saved: {{.Snapshot.CreatedAt.UTC.Format "2006-01-02 15:04:05 UTC"}}</span>
+            <span id="snapshot-loading" class="htmx-indicator items-center font-semibold">Loading version...</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          {{range .Versions}}
+            <a href="/member/projects/{{$.Project.Name}}?version={{.}}"
+              hx-get="/member/projects/{{$.Project.Name}}?version={{.}}"
+              hx-target="#snapshot-shell"
+              hx-select="#snapshot-shell"
+              hx-swap="outerHTML"
+              hx-push-url="true"
+              hx-indicator="#snapshot-loading"
+              class="font-mono text-xs font-semibold px-2.5 py-1 rounded-lg border-2 border-zinc-900 transition-all {{if eq . $.Snapshot.Version}}bg-zinc-900 text-white{{else}}bg-white text-zinc-900 hover:bg-amber-50{{end}}">
+              v{{.}}
+            </a>
+          {{end}}
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b-2 border-zinc-900 bg-amber-50/60">
+          <div class="flex items-center gap-2">
+            <button type="button" data-project-mode="rendered" onclick="hvaultSwitchProjectMode('rendered', this)"
+              class="font-mono text-xs font-semibold px-3 py-1.5 rounded-lg border-2 border-zinc-900 bg-zinc-900 text-white transition-all cursor-pointer">
+              Rendered
+            </button>
+            <button type="button" data-project-mode="raw" onclick="hvaultSwitchProjectMode('raw', this)"
+              class="font-mono text-xs font-semibold px-3 py-1.5 rounded-lg border-2 border-zinc-900 bg-white text-zinc-900 hover:bg-amber-50 transition-all cursor-pointer">
+              Raw Markdown
+            </button>
+          </div>
+          <button type="button" onclick="hvaultCopy('raw-markdown-source', this, 'Copy Markdown')"
+            class="font-mono text-xs font-semibold px-3 py-1.5 rounded-lg bg-white text-zinc-900 border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 active:translate-y-0.5 active:shadow-none transition-all cursor-pointer">
+            Copy Markdown
+          </button>
+        </div>
+
+        <article class="md-body p-6 sm:p-8 max-w-3xl" id="view-rendered">{{.RenderedHTML}}</article>
+
+        <div class="hidden p-5 sm:p-6" id="view-raw">
+          <div class="bg-zinc-900 text-zinc-100 rounded-xl border-2 border-zinc-900 p-4 overflow-x-auto">
+            <pre class="m-0 font-mono text-xs sm:text-sm leading-relaxed"><code id="raw-markdown-source">{{.Snapshot.MarkdownBody}}</code></pre>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t-2 border-zinc-900 bg-zinc-50 font-mono text-xs">
+          <span>CLI: <code id="pop-cmd" class="bg-amber-50 border border-amber-200 text-zinc-900 px-2 py-0.5 rounded font-semibold">{{.PopCommand}}</code></span>
+          <button type="button" onclick="hvaultCopy('pop-cmd', this, 'Copy Command')"
+            class="font-mono text-xs font-semibold px-3 py-1 rounded-lg bg-white text-zinc-900 border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 cursor-pointer">
+            Copy Command
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-6 mt-6">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <h2 class="text-lg font-extrabold tracking-tight text-zinc-900">Attached Scratch &amp; External Files</h2>
+          <span class="bg-amber-50 border border-amber-200 text-amber-800 font-mono text-xs font-medium px-2.5 py-0.5 rounded-full">{{len .Files}} file(s)</span>
+        </div>
+        {{if .Files}}
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="border-b-2 border-zinc-900 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+                  <th class="py-2.5 pr-4">Path</th>
+                  <th class="py-2.5 pr-4">Category</th>
+                  <th class="py-2.5 pr-4">Size</th>
+                  <th class="py-2.5 pr-4">Updated (UTC)</th>
+                  <th class="py-2.5 text-right"></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-zinc-200">
+                {{range .Files}}
+                  <tr class="hover:bg-amber-50/50 transition-colors">
+                    <td class="py-2.5 pr-4 font-mono text-xs font-semibold text-zinc-900">{{.Path}}</td>
+                    <td class="py-2.5 pr-4"><span class="bg-amber-50 border border-amber-200 text-amber-900 font-mono text-[11px] uppercase px-2 py-0.5 rounded-full">{{.Category}}</span></td>
+                    <td class="py-2.5 pr-4 font-mono text-xs text-zinc-700">{{.SizeText}}</td>
+                    <td class="py-2.5 pr-4 font-mono text-xs text-zinc-500 whitespace-nowrap">{{.UpdatedAt.UTC.Format "2006-01-02 15:04:05Z"}}</td>
+                    <td class="py-2.5 text-right">
+                      <a href="/member/projects/{{$.Project.Name}}/files/{{.Path}}" hx-boost="false"
+                        class="inline-flex items-center font-mono text-xs font-semibold px-3 py-1 rounded-lg bg-white text-zinc-900 border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 transition-all">Download</a>
+                    </td>
+                  </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        {{else}}
+          <p class="text-sm text-zinc-600 m-0">No scratch or external files attached yet. Upload any file with <code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">hvault upload {{.Project.Name}} &lt;path&gt;</code>.</p>
+        {{end}}
+      </div>
+    </div>
+  </main>
+
+  {{template "site_footer" .}}
+  {{template "copy_script" .}}
+</body>
+</html>{{end}}

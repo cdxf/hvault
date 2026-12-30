@@ -1,0 +1,91 @@
+{{define "privacy"}}<!doctype html>
+<html lang="en">
+<head>
+  <title>Privacy Policy — hvault</title>
+  {{template "head_assets" .}}
+</head>
+<body class="bg-[#FFD23F] text-zinc-900 min-h-screen antialiased selection:bg-zinc-900 selection:text-[#FFD23F] relative overflow-x-hidden" hx-boost="true">
+  <div class="htmx-bar"></div>
+  <div class="halftone-layer" aria-hidden="true"></div>
+
+  {{template "site_header" .}}
+
+  <main class="relative z-10 max-w-3xl mx-auto px-5 sm:px-8 pt-6 sm:pt-10 pb-8">
+    <div class="mb-6">
+      <a href="/" class="inline-flex items-center gap-1.5 font-mono text-xs sm:text-sm font-semibold bg-white text-zinc-900 px-4 py-2 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_#18181b] hover:bg-amber-50 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-all">
+        &larr; Back to Home
+      </a>
+    </div>
+
+    <article class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-6 sm:p-10">
+      <div class="flex flex-wrap items-center justify-between gap-3 pb-6 mb-6 border-b-2 border-zinc-900">
+        <div>
+          <p class="font-mono text-xs uppercase tracking-widest text-zinc-500 mb-1">Legal</p>
+          <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.08] text-zinc-900">Privacy Policy</h1>
+        </div>
+        <span class="bg-amber-50 border border-amber-200 text-amber-800 font-mono text-xs font-medium px-3 py-1 rounded-full">
+          Last Updated: December 30, 2026
+        </span>
+      </div>
+
+      <div class="space-y-6 text-zinc-600 text-sm sm:text-base leading-relaxed">
+        <section>
+          <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-900 mb-2">1. Information We Collect</h2>
+          <p>
+            When you sign in to <strong class="text-zinc-900">hvault</strong> via Google OAuth, we collect your Google account identifier, email address, display name, and profile avatar URL. When you use the CLI, MCP server, or web portal, we store the project names, metadata (such as last agent name and timestamps), and Markdown handoff snapshots you explicitly push.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-900 mb-2">2. How We Use Your Data</h2>
+          <ul class="list-disc pl-5 space-y-1.5">
+            <li>Authenticate your CLI, MCP server, and browser sessions.</li>
+            <li>Store, version, and serve your <code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">handoff.md</code> snapshots across your devices.</li>
+            <li>Track project quotas and activate one-time passes purchased through Creem.</li>
+            <li>Maintain service reliability, security, and abuse prevention.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-900 mb-2">3. Credentials, Tokens &amp; Cookies</h2>
+          <p>
+            API bearer tokens are hashed with SHA-256 before storage; we never store raw API tokens in our database. Web portal sessions use an HTTP-only, HMAC-signed session cookie (<code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">hvault_session</code>) strictly for authentication — we do not use third-party advertising trackers.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-900 mb-2">4. Third-Party Services</h2>
+          <p>
+            We rely on <strong class="text-zinc-900">Google OAuth</strong> for identity verification and <strong class="text-zinc-900">Creem</strong> for processing one-time pass payments. Payment card details are handled directly by Creem and never touch hvault servers.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-900 mb-2">5. Data Retention &amp; Deletion</h2>
+          <p>
+            For Free accounts, project handoff snapshots and attached files are retained for 30 days after their last update. For Paid pass holders, data is retained throughout the active pass and for 30 days after the pass ends before automatic cleanup. We do not sell your data or use your private handoff snapshots or files to train AI models. You may delete files or request account deletion at any time.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-zinc-900 mb-2">6. Security Recommendation</h2>
+          <p>
+            Please never include API keys, passwords, private certificates, or regulated personal data inside <code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">handoff.md</code>. Keep handoffs focused on architecture, rationale, file paths, and next steps.
+          </p>
+        </section>
+      </div>
+
+      <div class="mt-8 pt-6 border-t border-zinc-200 flex flex-wrap items-center justify-between gap-3">
+        <a href="/" class="inline-flex items-center gap-1.5 font-mono text-xs sm:text-sm font-semibold bg-zinc-900 text-white px-4 py-2 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_rgba(24,24,27,0.3)] hover:-translate-y-0.5 active:translate-y-0.5 transition-all">
+          &larr; Back to Home
+        </a>
+        <a href="/terms" class="font-mono text-xs sm:text-sm text-zinc-900 underline underline-offset-4 decoration-2">
+          Read Terms of Service &rarr;
+        </a>
+      </div>
+    </article>
+  </main>
+
+  {{template "site_footer" .}}
+</body>
+</html>{{end}}

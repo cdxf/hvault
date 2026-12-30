@@ -1,0 +1,29 @@
+{{define "auth_message"}}<!doctype html>
+<html lang="en">
+<head>
+  <title>{{.Title}}</title>
+  {{template "head_assets" .}}
+</head>
+<body class="bg-[#FFD23F] text-zinc-900 min-h-screen antialiased selection:bg-zinc-900 selection:text-[#FFD23F] relative flex flex-col justify-between">
+  <div class="halftone-layer" aria-hidden="true"></div>
+
+  <main class="relative z-10 flex-1 flex items-center justify-center px-5 py-12">
+    <div class="w-full max-w-md bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-7 text-center">
+      <div class="mb-3">
+        {{if .IsError}}
+          <span class="bg-red-50 border border-red-300 text-red-800 font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full">Error</span>
+        {{else}}
+          <span class="bg-emerald-50 border border-emerald-300 text-emerald-800 font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full">Connected</span>
+        {{end}}
+      </div>
+      <h1 class="text-2xl font-extrabold tracking-tight text-zinc-900 mb-2">{{.Heading}}</h1>
+      <p class="text-sm text-zinc-600 leading-relaxed mb-6">{{.Body}}</p>
+      <a href="/" class="inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-sm px-4 py-2 rounded-xl border-2 border-zinc-900 shadow-[3px_3px_0px_0px_#18181b] hover:bg-amber-50 transition-all">
+        &larr; Back to Home
+      </a>
+    </div>
+  </main>
+
+  {{template "site_footer" .}}
+</body>
+</html>{{end}}
