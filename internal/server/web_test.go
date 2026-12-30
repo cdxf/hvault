@@ -38,7 +38,7 @@ func TestLandingScriptAndMemberPortal(t *testing.T) {
 		t.Fatalf("GET / status = %d, want 200", resp.StatusCode)
 	}
 	landing := string(body)
-	for _, want := range []string{"git stash", ts.URL + "/install.ps1", ts.URL + "/install.sh", "Supported AI Coding Agents", "Antigravity", "Claude Code", "Cursor", "Codex", "/pricing", "/auth/web/login"} {
+	for _, want := range []string{"git stash", ts.URL + "/install.ps1", ts.URL + "/install.sh", "Supported AI Coding Agents", "Antigravity", "Claude Code", "Cursor", "Codex", "/pricing", "/auth/web/login", "scratch", "external files", "10 GB", "hvault upload"} {
 		if !strings.Contains(landing, want) {
 			t.Errorf("landing page missing %q", want)
 		}
@@ -264,6 +264,16 @@ func TestLegalPagesAndHTMXPartials(t *testing.T) {
 	wfResp.Body.Close()
 	if wfResp.StatusCode != http.StatusOK || !strings.Contains(string(wfBytes), "hvault pop checkout-refactor") {
 		t.Fatalf("unexpected /partials/workflow?step=pop response (status %d)", wfResp.StatusCode)
+	}
+
+	wfUploadResp, err := http.Get(ts.URL + "/partials/workflow?step=upload")
+	if err != nil {
+		t.Fatalf("GET /partials/workflow?step=upload: %v", err)
+	}
+	wfUploadBytes, _ := io.ReadAll(wfUploadResp.Body)
+	wfUploadResp.Body.Close()
+	if wfUploadResp.StatusCode != http.StatusOK || !strings.Contains(string(wfUploadBytes), "hvault upload checkout-refactor") {
+		t.Fatalf("unexpected /partials/workflow?step=upload response (status %d)", wfUploadResp.StatusCode)
 	}
 
 	qsResp, err := http.Get(ts.URL + "/partials/quickstart")

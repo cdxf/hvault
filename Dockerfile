@@ -12,8 +12,9 @@ COPY . .
 # Build hvaultd for the container target architecture.
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
+ARG HVAULT_VERSION=dev
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w" -o /out/hvaultd ./cmd/hvaultd
+    go build -trimpath -ldflags="-s -w -X github.com/hvault/hvault/internal/version.Version=${HVAULT_VERSION}" -o /out/hvaultd ./cmd/hvaultd
 
 # Prebuild cross-platform hvault CLI binaries for /downloads/hvault/{goos}/{goarch}.
 RUN mkdir -p /out/bin \
@@ -23,7 +24,7 @@ RUN mkdir -p /out/bin \
          ext=""; \
          if [ "$os" = "windows" ]; then ext=".exe"; fi; \
          CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-           go build -trimpath -ldflags="-s -w" -o "/out/bin/hvault-${os}-${arch}${ext}" ./cmd/hvault; \
+           go build -trimpath -ldflags="-s -w -X github.com/hvault/hvault/internal/version.Version=${HVAULT_VERSION}" -o "/out/bin/hvault-${os}-${arch}${ext}" ./cmd/hvault; \
        done
 
 FROM alpine:3.21

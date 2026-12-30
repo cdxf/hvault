@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -44,6 +45,26 @@ func TestDownloadCLIBinary(t *testing.T) {
 	}
 	if string(got) != string(fakeBin) {
 		t.Fatalf("body = %q, want %q", string(got), string(fakeBin))
+	}
+	if resp.Header.Get("X-Hvault-CLI-SHA256") == "" {
+		t.Fatalf("expected X-Hvault-CLI-SHA256 header on download response")
+	}
+
+	// CLI version endpoint returns matching SHA256 and download URL.
+	verResp, err := http.Get(ts.URL + "/v1/cli/version?os=linux&arch=amd64")
+	if err != nil {
+		t.Fatalf("GET /v1/cli/version: %v", err)
+	}
+	var verPayload struct {
+		Version     string `json:"version"`
+		SHA256      string `json:"sha256"`
+		SizeBytes   int64  `json:"size_bytes"`
+		DownloadURL string `json:"download_url"`
+	}
+	_ = json.NewDecoder(verResp.Body).Decode(&verPayload)
+	verResp.Body.Close()
+	if verResp.StatusCode != http.StatusOK || verPayload.SHA256 != resp.Header.Get("X-Hvault-CLI-SHA256") || verPayload.SizeBytes != int64(len(fakeBin)) {
+		t.Fatalf("unexpected /v1/cli/version response (%d): %+v", verResp.StatusCode, verPayload)
 	}
 
 	// Unsupported OS/arch is rejected with 400.

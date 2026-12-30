@@ -109,6 +109,11 @@ hvault upload checkout-refactor /path/outside/repo/architecture.png
 hvault files checkout-refactor
 hvault download checkout-refactor
 hvault rm checkout-refactor external/architecture.png
+
+# 7. Upgrade the CLI manually (or rely on automatic daily self-upgrade; disable with HVAULT_AUTO_UPGRADE=false)
+hvault upgrade --check
+hvault upgrade
+hvault version
 ```
 
 ### 5. MCP Server (`hvault mcp`)

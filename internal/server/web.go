@@ -53,10 +53,26 @@ func buildWorkflowPreview(step string) workflowPreviewData {
 	steps := []workflowStepOption{
 		{Key: "create", Label: "hvault create"},
 		{Key: "push", Label: "hvault push"},
+		{Key: "upload", Label: "hvault upload"},
 		{Key: "pop", Label: "hvault pop"},
 		{Key: "list", Label: "hvault list"},
 	}
 	switch step {
+	case "upload":
+		return workflowPreviewData{
+			ActiveStep: "upload",
+			Badge:      "Scratch & External Files",
+			Summary:    "Upload scratch notes or external files outside your repo (diagrams, logs, PDFs) — 100 MB Free or 10 GB Paid — and download them on any machine.",
+			Snippet: `$ hvault upload checkout-refactor .hvault/checkout-refactor/scratch/notes.txt
+Uploaded .hvault/checkout-refactor/scratch/notes.txt -> checkout-refactor/scratch/notes.txt (scratch, 2.4 KB)
+
+$ hvault upload checkout-refactor ~/Downloads/payment-flow.png
+Uploaded /Users/dev/Downloads/payment-flow.png -> checkout-refactor/external/payment-flow.png (external, 184.2 KB)
+
+$ hvault download checkout-refactor
+Downloaded checkout-refactor/external/payment-flow.png -> .hvault/checkout-refactor/files/external/payment-flow.png`,
+			Steps: steps,
+		}
 	case "push":
 		return workflowPreviewData{
 			ActiveStep: "push",

@@ -1,7 +1,10 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -9,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/hvault/hvault/internal/version"
 )
 
 var allowedGOOS = map[string]bool{
@@ -43,7 +48,74 @@ func (s *Server) handleDownloadCLI(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="hvault%s"`, ext))
+	w.Header().Set("X-Hvault-CLI-Version", version.Version)
+	if sha, _, err := fileSHA256AndSize(binPath); err == nil {
+		w.Header().Set("X-Hvault-CLI-SHA256", sha)
+	}
 	http.ServeFile(w, r, binPath)
+}
+
+type cliVersionResponse struct {
+	Version     string `json:"version"`
+	GOOS        string `json:"os"`
+	GOARCH      string `json:"arch"`
+	SHA256      string `json:"sha256"`
+	SizeBytes   int64  `json:"size_bytes"`
+	DownloadURL string `json:"download_url"`
+}
+
+func (s *Server) handleCLIVersion(w http.ResponseWriter, r *http.Request) {
+	goos := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("os")))
+	goarch := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("arch")))
+	if goos == "" {
+		goos = "linux"
+	}
+	if goarch == "" {
+		goarch = "amd64"
+	}
+	if !allowedGOOS[goos] || !allowedGOARCH[goarch] {
+		writeError(w, http.StatusBadRequest, "unsupported os/arch; supported: linux/darwin/windows with amd64/arm64")
+		return
+	}
+
+	ext := ""
+	if goos == "windows" {
+		ext = ".exe"
+	}
+	filename := fmt.Sprintf("hvault-%s-%s%s", goos, goarch, ext)
+	binPath, err := s.ensureCLIBinary(goos, goarch, filename)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "hvault binary not available for "+goos+"/"+goarch+": "+err.Error())
+		return
+	}
+	sha, size, err := fileSHA256AndSize(binPath)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to inspect cli binary")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, cliVersionResponse{
+		Version:     version.Version,
+		GOOS:        goos,
+		GOARCH:      goarch,
+		SHA256:      sha,
+		SizeBytes:   size,
+		DownloadURL: fmt.Sprintf("%s/downloads/hvault/%s/%s", s.resolvePublicURL(r), goos, goarch),
+	})
+}
+
+func fileSHA256AndSize(p string) (string, int64, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
 }
 
 func (s *Server) ensureCLIBinary(goos, goarch, filename string) (string, error) {

@@ -77,12 +77,14 @@
       <li><strong class="text-zinc-900">Install the CLI &amp; agent skills</strong> using the one-line PowerShell or Bash command on the page.</li>
       <li><strong class="text-zinc-900">Authenticate via Google OAuth</strong> — your API token is saved automatically to <code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">~/.hvault/config</code>.</li>
       <li><strong class="text-zinc-900">Create &amp; push a handoff</strong> with <code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">hvault create my-task</code> and <code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">hvault push my-task</code>.</li>
-      <li><strong class="text-zinc-900">Pop into any next agent</strong> on another IDE or machine with <code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">hvault pop my-task</code>.</li>
+      <li><strong class="text-zinc-900">Attach scratch or external files</strong> from anywhere on disk with <code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">hvault upload my-task &lt;path&gt;</code>.</li>
+      <li><strong class="text-zinc-900">Pop into any next agent</strong> on another IDE or machine with <code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">hvault pop my-task</code> and <code class="font-mono text-xs bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-zinc-900">hvault download my-task</code>.</li>
     </ol>
 
     <div class="bg-zinc-900 text-zinc-100 rounded-xl border-2 border-zinc-900 p-3.5 mb-5 overflow-x-auto">
       <pre class="m-0 font-mono text-xs leading-relaxed"><code>hvault create checkout-refactor
 hvault push checkout-refactor
+hvault upload checkout-refactor /tmp/architecture.png
 hvault pop checkout-refactor</code></pre>
     </div>
 

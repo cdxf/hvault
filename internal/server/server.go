@@ -161,6 +161,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /login.ps1", s.handleInstallPS1)
 	s.mux.HandleFunc("GET /install.ps1", s.handleInstallPS1)
 	s.mux.HandleFunc("GET /downloads/hvault/{goos}/{goarch}", s.handleDownloadCLI)
+	s.mux.HandleFunc("GET /v1/cli/version", s.handleCLIVersion)
 	s.mux.HandleFunc("GET /member", s.handleMemberPage)
 	s.mux.HandleFunc("GET /member/projects/{name}", s.handleMemberProjectView)
 	s.mux.HandleFunc("GET /member/projects/{name}/files/{path...}", s.handleMemberDownloadFile)

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -20,6 +21,8 @@ import (
 	"github.com/hvault/hvault/internal/mcp"
 	"github.com/hvault/hvault/internal/skills"
 	"github.com/hvault/hvault/internal/store"
+	"github.com/hvault/hvault/internal/upgrade"
+	"github.com/hvault/hvault/internal/version"
 )
 
 func main() {
@@ -37,6 +40,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printUsage(stdout)
 		return 0
 	}
+	if cmd == "version" || cmd == "--version" || cmd == "-v" {
+		fmt.Fprintf(stdout, "hvault %s (%s/%s)\n", version.Version, runtime.GOOS, runtime.GOARCH)
+		return 0
+	}
+
+	// Clean up any leftover .old binary from a previous Windows self-upgrade.
+	if exePath, err := os.Executable(); err == nil {
+		upgrade.CleanupOldBinary(exePath)
+	}
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -53,11 +65,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 	ctx := context.Background()
 	api := client.New(cfg.APIURL, cfg.Token)
 
+	// Throttled daily auto-upgrade (skipped for mcp, upgrade, and temporary `go run` binaries).
+	if cmd != "mcp" && cmd != "upgrade" {
+		maybeRunAutoUpgrade(ctx, cfg.APIURL, stderr)
+	}
+
 	switch cmd {
 	case "login":
 		return runLogin(ctx, api, cfg, args[1:], stdout, stderr)
 	case "whoami":
 		return runWhoami(ctx, api, args[1:], stdout, stderr)
+	case "upgrade":
+		return runUpgrade(ctx, cfg, args[1:], stdout, stderr)
 	case "install-skill":
 		return runInstallSkill(workDir, args[1:], stdout, stderr)
 	case "mcp":
@@ -776,12 +795,106 @@ func runDeleteFile(ctx context.Context, api *client.Client, args []string, stdou
 	return 0
 }
 
+func maybeRunAutoUpgrade(ctx context.Context, apiURL string, stderr io.Writer) {
+	if !upgrade.IsAutoUpgradeEnabled(os.Getenv) {
+		return
+	}
+	exePath, err := os.Executable()
+	if err != nil {
+		return
+	}
+	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+		exePath = resolved
+	}
+	if upgrade.IsTemporaryGoRun(exePath) {
+		return
+	}
+	statePath, err := upgrade.DefaultStatePath()
+	if err != nil {
+		return
+	}
+	res, err := upgrade.MaybeAutoUpgrade(ctx, nil, apiURL, exePath, statePath, time.Now().UTC())
+	if err != nil || !res.Upgraded {
+		return
+	}
+	shortSHA := res.SHA256
+	if len(shortSHA) > 12 {
+		shortSHA = shortSHA[:12]
+	}
+	fmt.Fprintf(stderr, "hvault: auto-upgraded to %s (%s) — new version will run on next invocation\n", res.Version, shortSHA)
+}
+
+func runUpgrade(ctx context.Context, cfg config.Config, args []string, stdout, stderr io.Writer) int {
+	fsFlags := flag.NewFlagSet("upgrade", flag.ContinueOnError)
+	fsFlags.SetOutput(stderr)
+	apiURLFlag := fsFlags.String("api-url", cfg.APIURL, "hvault API base URL")
+	checkOnly := fsFlags.Bool("check", false, "check whether a newer version is available without installing")
+	force := fsFlags.Bool("force", false, "re-download and replace the CLI binary even if already up to date")
+	noSkill := fsFlags.Bool("no-skill", false, "skip refreshing installed AI agent skills after upgrading")
+	if err := fsFlags.Parse(args); err != nil {
+		return 1
+	}
+
+	exePath, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(stderr, "error locating current executable: %v\n", err)
+		return 1
+	}
+	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+		exePath = resolved
+	}
+
+	apiURL := strings.TrimRight(strings.TrimSpace(*apiURLFlag), "/")
+	if apiURL == "" {
+		apiURL = cfg.APIURL
+	}
+
+	res, err := upgrade.Check(ctx, nil, apiURL, exePath, runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		fmt.Fprintf(stderr, "error checking for updates: %v\n", err)
+		return 1
+	}
+
+	shortRemote := res.Remote.SHA256
+	if len(shortRemote) > 12 {
+		shortRemote = shortRemote[:12]
+	}
+
+	if *checkOnly {
+		if res.UpdateAvailable {
+			fmt.Fprintf(stdout, "Update available: %s -> %s (%s)\nRun 'hvault upgrade' to install.\n",
+				res.LocalVersion, res.Remote.Version, shortRemote)
+		} else {
+			fmt.Fprintf(stdout, "hvault is already up to date (%s, %s).\n", res.LocalVersion, shortRemote)
+		}
+		return 0
+	}
+
+	if !res.UpdateAvailable && !*force {
+		fmt.Fprintf(stdout, "hvault is already up to date (%s, %s).\n", res.LocalVersion, shortRemote)
+		return 0
+	}
+
+	fmt.Fprintf(stdout, "Upgrading hvault (%s/%s) from %s...\n", runtime.GOOS, runtime.GOARCH, res.Remote.DownloadURL)
+	if err := upgrade.Apply(ctx, nil, res.Remote.DownloadURL, exePath, res.Remote.SHA256); err != nil {
+		fmt.Fprintf(stderr, "error upgrading hvault: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Upgraded hvault -> %s (%s, %s)\n", exePath, res.Remote.Version, shortRemote)
+	if !*noSkill {
+		autoInstallDetectedSkills(stdout, stderr)
+	}
+	return 0
+}
+
 func printUsage(w io.Writer) {
 	fmt.Fprint(w, `hvault - git stash for AI agents
 
 Usage:
   hvault login         [--api-url <url>]                   Sign in/register with Google, save credentials, and install AI skills
   hvault whoami                                            Show current account, storage quota, retention, and membership status
+  hvault upgrade       [--check | --force]                 Upgrade the hvault CLI binary in place (auto-checks every 24h)
+  hvault version                                           Show installed hvault CLI version
   hvault install-skill [--tool <ids>]                      Detect AI coding tools (Antigravity, Claude, Cursor, Codex, ...) and install SKILL.md
   hvault mcp                                               Run stdio MCP server exposing hvault tools to AI agents
   hvault create [--agent <name>] <project>                 Create a project and scaffold .hvault/<project>/handoff.md
@@ -794,9 +907,10 @@ Usage:
   hvault rm     <project> <remote-path>                    Delete an attached file from a project
 
 Configuration:
-  HVAULT_TOKEN     Bearer API token (required)
-  HVAULT_API_URL   API base URL (default: http://localhost:8080)
-  HVAULT_AGENT     Default agent name (optional)
-  ~/.hvault/config Optional config file (key=value or JSON)
+  HVAULT_TOKEN         Bearer API token (required)
+  HVAULT_API_URL       API base URL (default: http://localhost:8080)
+  HVAULT_AGENT         Default agent name (optional)
+  HVAULT_AUTO_UPGRADE  Set to 0 or false to disable automatic daily CLI upgrades
+  ~/.hvault/config     Optional config file (key=value or JSON)
 `)
 }
