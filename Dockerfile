@@ -9,11 +9,11 @@ RUN go mod download
 
 COPY . .
 
-# Build hvaultd for the container target architecture.
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+# Build hvaultd for the container target architecture (works with both native docker build and multi-arch buildx).
+ARG TARGETOS
+ARG TARGETARCH
 ARG HVAULT_VERSION=dev
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+RUN CGO_ENABLED=0 GOOS=${TARGETOS:-$(go env GOOS)} GOARCH=${TARGETARCH:-$(go env GOARCH)} \
     go build -trimpath -ldflags="-s -w -X github.com/hvault/hvault/internal/version.Version=${HVAULT_VERSION}" -o /out/hvaultd ./cmd/hvaultd
 
 # Prebuild cross-platform hvault CLI binaries for /downloads/hvault/{goos}/{goarch}.
