@@ -5,9 +5,9 @@
 *.db-shm
 *.db-wal
 hvault_files/
-hvault
-hvault.exe
-hvaultd
-hvaultd.exe
-bin/
+/hvault
+/hvault.exe
+/hvaultd
+/hvaultd.exe
+/bin/
 dev.ps1

@@ -1,8 +1,8 @@
 # Binaries
-hvault
-hvault.exe
-hvaultd
-hvaultd.exe
+/hvault
+/hvault.exe
+/hvaultd
+/hvaultd.exe
 /bin/
 
 # Local SQLite database files and attached file blobs
