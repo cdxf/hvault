@@ -167,6 +167,28 @@ func (c *Client) httpClient() *http.Client {
 	return http.DefaultClient
 }
 
+// Ping verifies Polar API reachability and access token validity using a lightweight read call.
+func (c *Client) Ping(ctx context.Context) error {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/v1/products/?limit=1", nil)
+	if err != nil {
+		return err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+c.AccessToken)
+	httpReq.Header.Set("User-Agent", "hvault/1.0")
+
+	resp, err := c.httpClient().Do(httpReq)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("polar ping returned %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
+	}
+	return nil
+}
+
 // VerifyWebhookSignature validates a Polar.sh Standard Webhooks signature.
 // Polar signs "<webhook-id>.<webhook-timestamp>.<rawBody>" with HMAC-SHA256 using the literal UTF-8 bytes
 // of the polar_whs_... secret and encodes the signature as "v1,<base64>".

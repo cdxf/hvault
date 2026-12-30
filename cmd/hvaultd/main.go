@@ -32,6 +32,18 @@ func main() {
 	defaultPolarPass90ID := os.Getenv("POLAR_PASS_90D_PRODUCT_ID")
 	defaultPolarPass180ID := os.Getenv("POLAR_PASS_180D_PRODUCT_ID")
 	defaultPolarPass365ID := os.Getenv("POLAR_PASS_365D_PRODUCT_ID")
+	defaultPolarSandboxAccessToken := os.Getenv("POLAR_SANDBOX_ACCESS_TOKEN")
+	defaultPolarSandboxWebhookSecret := os.Getenv("POLAR_SANDBOX_WEBHOOK_SECRET")
+	defaultPolarSandboxAPIBase := os.Getenv("POLAR_SANDBOX_API_BASE")
+	defaultPolarSandboxPass30ID := os.Getenv("POLAR_SANDBOX_PASS_30D_PRODUCT_ID")
+	defaultPolarSandboxPass90ID := os.Getenv("POLAR_SANDBOX_PASS_90D_PRODUCT_ID")
+	defaultPolarSandboxPass180ID := os.Getenv("POLAR_SANDBOX_PASS_180D_PRODUCT_ID")
+	defaultPolarSandboxPass365ID := os.Getenv("POLAR_SANDBOX_PASS_365D_PRODUCT_ID")
+	defaultInternalAPISecret := os.Getenv("HVAULT_INTERNAL_API_SECRET")
+	defaultExternalReturnOrigins := os.Getenv("HVAULT_EXTERNAL_RETURN_ORIGINS")
+	defaultPartnerSyncURL := os.Getenv("GO_SERVER_SYNC_URL")
+	defaultPartnerSyncSecret := os.Getenv("GO_SERVER_SYNC_SECRET")
+	defaultPartnerSyncInterval := envDurationOrDefault("HVAULT_PARTNER_SYNC_INTERVAL", 15*time.Second)
 	defaultBinDir := os.Getenv("HVAULT_BIN_DIR")
 	defaultRetentionInterval := envDurationOrDefault("HVAULT_RETENTION_INTERVAL", time.Hour)
 	defaultDevAuth := strings.EqualFold(os.Getenv("HVAULT_DEV_AUTH"), "true") || os.Getenv("HVAULT_DEV_AUTH") == "1"
@@ -54,6 +66,18 @@ func main() {
 	polarPass90ID := flag.String("polar-pass-90d-id", defaultPolarPass90ID, "Polar.sh 90-day pass product ID (env: POLAR_PASS_90D_PRODUCT_ID)")
 	polarPass180ID := flag.String("polar-pass-180d-id", defaultPolarPass180ID, "Polar.sh 180-day pass product ID (env: POLAR_PASS_180D_PRODUCT_ID)")
 	polarPass365ID := flag.String("polar-pass-365d-id", defaultPolarPass365ID, "Polar.sh 365-day pass product ID (env: POLAR_PASS_365D_PRODUCT_ID)")
+	polarSandboxAccessToken := flag.String("polar-sandbox-access-token", defaultPolarSandboxAccessToken, "Polar.sh sandbox API access token for test checkouts (env: POLAR_SANDBOX_ACCESS_TOKEN)")
+	polarSandboxWebhookSecret := flag.String("polar-sandbox-webhook-secret", defaultPolarSandboxWebhookSecret, "Polar.sh sandbox webhook signing secret (env: POLAR_SANDBOX_WEBHOOK_SECRET)")
+	polarSandboxAPIBase := flag.String("polar-sandbox-api-base", defaultPolarSandboxAPIBase, "Polar.sh sandbox API base URL (env: POLAR_SANDBOX_API_BASE)")
+	polarSandboxPass30ID := flag.String("polar-sandbox-pass-30d-id", defaultPolarSandboxPass30ID, "Polar.sh sandbox 30-day pass product ID (env: POLAR_SANDBOX_PASS_30D_PRODUCT_ID)")
+	polarSandboxPass90ID := flag.String("polar-sandbox-pass-90d-id", defaultPolarSandboxPass90ID, "Polar.sh sandbox 90-day pass product ID (env: POLAR_SANDBOX_PASS_90D_PRODUCT_ID)")
+	polarSandboxPass180ID := flag.String("polar-sandbox-pass-180d-id", defaultPolarSandboxPass180ID, "Polar.sh sandbox 180-day pass product ID (env: POLAR_SANDBOX_PASS_180D_PRODUCT_ID)")
+	polarSandboxPass365ID := flag.String("polar-sandbox-pass-365d-id", defaultPolarSandboxPass365ID, "Polar.sh sandbox 365-day pass product ID (env: POLAR_SANDBOX_PASS_365D_PRODUCT_ID)")
+	internalAPISecret := flag.String("internal-api-secret", defaultInternalAPISecret, "Shared secret protecting /v1/internal/* (env: HVAULT_INTERNAL_API_SECRET)")
+	externalReturnOrigins := flag.String("external-return-origins", defaultExternalReturnOrigins, "Comma-separated allowlist of origins for external checkout return_url (env: HVAULT_EXTERNAL_RETURN_ORIGINS)")
+	partnerSyncURL := flag.String("go-server-sync-url", defaultPartnerSyncURL, "Partner webhook URL on go_server for plan activation sync (env: GO_SERVER_SYNC_URL)")
+	partnerSyncSecret := flag.String("go-server-sync-secret", defaultPartnerSyncSecret, "HMAC signing secret for outbound plan sync webhooks (env: GO_SERVER_SYNC_SECRET)")
+	partnerSyncInterval := flag.Duration("partner-sync-interval", defaultPartnerSyncInterval, "Retry interval for pending partner plan sync events (env: HVAULT_PARTNER_SYNC_INTERVAL, 0 disables)")
 	binDir := flag.String("bin-dir", defaultBinDir, "Optional directory with prebuilt hvault-<os>-<arch> binaries (env: HVAULT_BIN_DIR)")
 	retentionInterval := flag.Duration("retention-interval", defaultRetentionInterval, "How often to purge expired projects/files (env: HVAULT_RETENTION_INTERVAL, 0 disables)")
 	devAuth := flag.Bool("dev-auth", defaultDevAuth, "Enable local dev sign-in form without Google OAuth credentials (env: HVAULT_DEV_AUTH)")
@@ -92,8 +116,19 @@ func main() {
 		PolarAPIBase:          *polarAPIBase,
 		PolarPass30ProductID:  *polarPass30ID,
 		PolarPass90ProductID:  *polarPass90ID,
-		PolarPass180ProductID: *polarPass180ID,
-		PolarPass365ProductID: *polarPass365ID,
+		PolarPass180ProductID:        *polarPass180ID,
+		PolarPass365ProductID:        *polarPass365ID,
+		PolarSandboxAccessToken:      *polarSandboxAccessToken,
+		PolarSandboxWebhookSecret:    *polarSandboxWebhookSecret,
+		PolarSandboxAPIBase:          *polarSandboxAPIBase,
+		PolarSandboxPass30ProductID:  *polarSandboxPass30ID,
+		PolarSandboxPass90ProductID:  *polarSandboxPass90ID,
+		PolarSandboxPass180ProductID: *polarSandboxPass180ID,
+		PolarSandboxPass365ProductID: *polarSandboxPass365ID,
+		InternalAPISecret:            *internalAPISecret,
+		ExternalReturnOrigins: []string{*externalReturnOrigins},
+		PartnerSyncURL:        *partnerSyncURL,
+		PartnerSyncSecret:     *partnerSyncSecret,
 		BinDir:                *binDir,
 		DevAuth:               *devAuth,
 	})
@@ -111,6 +146,9 @@ func main() {
 
 	if *retentionInterval > 0 {
 		go runRetentionLoop(ctx, api, *retentionInterval)
+	}
+	if *partnerSyncInterval > 0 && strings.TrimSpace(*partnerSyncURL) != "" {
+		go runPartnerSyncLoop(ctx, api, *partnerSyncInterval)
 	}
 
 	errCh := make(chan error, 1)
@@ -134,6 +172,33 @@ func main() {
 		defer cancel()
 		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 			log.Printf("shutdown error: %v", err)
+		}
+	}
+}
+
+func runPartnerSyncLoop(ctx context.Context, api *server.Server, interval time.Duration) {
+	runOnce := func() {
+		syncCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		delivered, err := api.ProcessPartnerSyncQueue(syncCtx)
+		if err != nil {
+			log.Printf("partner sync loop error: %v", err)
+			return
+		}
+		if delivered > 0 {
+			log.Printf("partner sync: delivered %d queued plan event(s)", delivered)
+		}
+	}
+
+	runOnce()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runOnce()
 		}
 	}
 }

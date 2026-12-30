@@ -96,10 +96,59 @@ CREATE TABLE IF NOT EXISTS project_files (
 	FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS external_user_links (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	hvault_user_id TEXT NOT NULL,
+	partner TEXT NOT NULL,
+	external_user_id TEXT NOT NULL,
+	external_email TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	UNIQUE(partner, external_user_id),
+	UNIQUE(partner, hvault_user_id),
+	FOREIGN KEY(hvault_user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS external_pay_sessions (
+	token TEXT PRIMARY KEY,
+	partner TEXT NOT NULL,
+	external_user_id TEXT NOT NULL,
+	external_email TEXT NOT NULL DEFAULT '',
+	external_name TEXT NOT NULL DEFAULT '',
+	plan_key TEXT NOT NULL DEFAULT '',
+	return_url TEXT NOT NULL DEFAULT '',
+	sandbox INTEGER NOT NULL DEFAULT 0,
+	hvault_user_id TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL DEFAULT 'pending',
+	expires_at TEXT NOT NULL,
+	created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS partner_sync_events (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	event_id TEXT UNIQUE NOT NULL,
+	partner TEXT NOT NULL,
+	hvault_user_id TEXT NOT NULL,
+	external_user_id TEXT NOT NULL,
+	action TEXT NOT NULL,
+	plan_key TEXT NOT NULL DEFAULT '',
+	days INTEGER NOT NULL DEFAULT 0,
+	polar_order_id TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL DEFAULT 'pending',
+	attempts INTEGER NOT NULL DEFAULT 0,
+	last_error TEXT NOT NULL DEFAULT '',
+	next_retry_at TEXT NOT NULL,
+	delivered_at TEXT NOT NULL DEFAULT '',
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_projects_owner_updated ON projects(owner_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_snapshots_project_version ON snapshots(project_id, version);
 CREATE INDEX IF NOT EXISTS idx_project_files_project ON project_files(project_id, path);
 CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS idx_external_links_hvault_user ON external_user_links(hvault_user_id);
+CREATE INDEX IF NOT EXISTS idx_partner_sync_due ON partner_sync_events(status, next_retry_at);
 `
 
 // SQLiteStore implements Store backed by a pure-Go SQLite database and blob storage.
@@ -154,6 +203,7 @@ func OpenSQLiteWithDataDir(dsn, dataDir string) (*SQLiteStore, error) {
 		`ALTER TABLE users ADD COLUMN membership_expires_at TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN creem_customer_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN creem_subscription_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE external_pay_sessions ADD COLUMN sandbox INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = db.Exec(alter)
 	}
@@ -174,6 +224,10 @@ func OpenSQLiteWithDataDir(dsn, dataDir string) (*SQLiteStore, error) {
 		st.memBlob = make(map[string][]byte)
 	}
 	return st, nil
+}
+
+func (s *SQLiteStore) Ping(ctx context.Context) error {
+	return s.db.PingContext(ctx)
 }
 
 func (s *SQLiteStore) Close() error {
@@ -851,6 +905,38 @@ func (s *SQLiteStore) UpsertGoogleUser(ctx context.Context, userID, googleSub, e
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return User{}, false, fmt.Errorf("lookup user: %w", err)
+	}
+
+	// Claim an auto-provisioned temporary account with matching email (google_sub LIKE 'pending:%').
+	if strings.TrimSpace(email) != "" {
+		err = tx.QueryRowContext(ctx,
+			`SELECT id, google_sub, email, name, avatar_url, membership_tier, membership_status, membership_expires_at, creem_customer_id, creem_subscription_id, created_at, updated_at
+			 FROM users WHERE lower(email) = lower(?) AND google_sub LIKE ?`,
+			strings.TrimSpace(email), PendingGoogleSubPrefix+"%",
+		).Scan(&existing.ID, &existing.GoogleSub, &existing.Email, &existing.Name, &existing.AvatarURL,
+			&existing.MembershipTier, &existing.MembershipStatus, &expiresStr, &existing.BillingCustomerID, &existing.CreemSubscriptionID, &createdStr, &updatedStr)
+		if err == nil {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE users SET google_sub = ?, email = ?, name = ?, avatar_url = ?, updated_at = ? WHERE id = ?`,
+				googleSub, email, name, avatarURL, ts, existing.ID,
+			); err != nil {
+				return User{}, false, fmt.Errorf("claim pending user: %w", err)
+			}
+			if err := tx.Commit(); err != nil {
+				return User{}, false, fmt.Errorf("commit tx: %w", err)
+			}
+			existing.GoogleSub = googleSub
+			existing.Email = email
+			existing.Name = name
+			existing.AvatarURL = avatarURL
+			existing.MembershipExpiresAt = parseOptionalTime(expiresStr)
+			existing.CreatedAt, _ = time.Parse(time.RFC3339Nano, createdStr)
+			existing.UpdatedAt, _ = time.Parse(time.RFC3339Nano, ts)
+			return existing, false, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return User{}, false, fmt.Errorf("lookup pending user by email: %w", err)
+		}
 	}
 
 	// Register new member on the free tier.

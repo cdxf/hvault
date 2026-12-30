@@ -1,0 +1,78 @@
+{{define "pay"}}<!doctype html>
+<html lang="en">
+<head>
+  <title>Checkout — hvault</title>
+  <meta name="referrer" content="origin">
+  {{template "head_assets" .}}
+</head>
+<body class="bg-[#FFD23F] text-zinc-900 min-h-screen antialiased selection:bg-zinc-900 selection:text-[#FFD23F] relative overflow-x-hidden flex flex-col justify-between">
+  <div class="halftone-layer" aria-hidden="true"></div>
+
+  <header class="relative z-20 max-w-5xl w-full mx-auto px-5 sm:px-8 pt-6 pb-4 flex items-center justify-between gap-4">
+    <a href="/" class="inline-flex items-center gap-3 group">
+      <span class="w-9 h-9 rounded-xl bg-zinc-900 text-white flex items-center justify-center font-mono font-bold text-sm border-2 border-zinc-900 shadow-[2px_2px_0px_0px_rgba(24,24,27,0.35)]">
+        <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="2.5" width="10" height="11" rx="1.5"/>
+          <path d="M6 6h4M6 9h3"/>
+        </svg>
+      </span>
+      <span class="text-xl font-extrabold tracking-tight text-zinc-900">hvault</span>
+    </a>
+    <span class="bg-amber-50 border border-amber-300 text-amber-900 font-mono text-xs font-medium px-3 py-1 rounded-full">
+      One-Time Pass &middot; No Auto-Renewal
+    </span>
+  </header>
+
+  <main class="relative z-10 flex-1 max-w-5xl w-full mx-auto px-5 sm:px-8 pt-4 pb-10">
+    <section class="max-w-2xl mb-8">
+      <p class="font-mono text-xs uppercase tracking-widest text-zinc-900/75 mb-1">Checkout</p>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.06] text-zinc-900 mb-3">
+        Choose your pass.
+      </h1>
+      <p class="text-base sm:text-lg font-medium text-zinc-900/85 leading-snug">
+        One-time payment via Polar. Passes never auto-renew and stack onto any remaining time.
+      </p>
+    </section>
+
+    {{if not .BillingEnabled}}
+      <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-6 mb-6">
+        <p class="text-sm font-semibold text-zinc-900 m-0">Billing is currently unavailable on this server. Please try again later.</p>
+      </div>
+    {{else}}
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {{range .Plans}}
+          <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] {{if .Selected}}ring-4 ring-zinc-900/20{{end}} p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="font-mono text-xs uppercase tracking-wider {{if .Selected}}text-zinc-900 font-bold{{else}}text-zinc-500 font-semibold{{end}}">
+                  {{if .Selected}}Selected{{else}}{{.Tag}}{{end}}
+                </span>
+                {{if .Badge}}
+                  <span class="{{if .Selected}}bg-zinc-900 text-[#FFD23F]{{else}}bg-amber-50 border border-amber-200 text-amber-800{{end}} font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full">{{.Badge}}</span>
+                {{end}}
+              </div>
+              <h2 class="text-xl font-extrabold tracking-tight text-zinc-900">{{.Title}}</h2>
+              <div class="font-mono text-3xl font-extrabold tracking-tight text-zinc-900 mt-3 mb-1">${{.PriceUSD}} <span class="font-sans text-xs font-medium text-zinc-500">one-time</span></div>
+              <p class="text-sm text-zinc-600 mb-5">{{.Description}}</p>
+            </div>
+
+            <form method="POST" action="/member/checkout" hx-boost="false" class="m-0">
+              <input type="hidden" name="plan" value="{{.Key}}">
+              <button type="submit"
+                class="w-full inline-flex items-center justify-center {{if .Selected}}bg-zinc-900 text-white shadow-[3px_3px_0px_0px_rgba(24,24,27,0.35)]{{else}}bg-white text-zinc-900 shadow-[3px_3px_0px_0px_#18181b] hover:bg-amber-50{{end}} font-semibold text-sm px-4 py-2.5 rounded-xl border-2 border-zinc-900 hover:-translate-y-0.5 active:translate-y-0.5 transition-all cursor-pointer">
+                Continue &mdash; ${{.PriceUSD}}
+              </button>
+            </form>
+          </div>
+        {{end}}
+      </div>
+    {{end}}
+
+    <p class="mt-6 font-mono text-xs text-zinc-900/75 text-center">
+      Payments securely processed by Polar. One-time passes never auto-renew.
+    </p>
+  </main>
+
+  {{template "site_footer" .}}
+</body>
+</html>{{end}}

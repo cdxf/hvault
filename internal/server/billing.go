@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/hvault/hvault/internal/polar"
+	"github.com/hvault/hvault/internal/store"
 )
 
 type passPlan struct {
@@ -25,13 +26,29 @@ var passPlans = map[string]passPlan{
 }
 
 func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
-	user, ok := s.currentWebUser(r)
+	user, payToken, ok := s.currentCheckoutUser(r)
 	if !ok {
 		http.Redirect(w, r, "/auth/web/login", http.StatusFound)
 		return
 	}
-	if s.polarClient == nil {
-		renderErrorHTML(w, http.StatusServiceUnavailable, "Billing is not configured on this server (missing POLAR_ACCESS_TOKEN).")
+
+	useSandbox := false
+	if payToken != "" {
+		if sess, err := s.store.GetExternalPaySession(r.Context(), payToken); err == nil && sess.Sandbox {
+			useSandbox = true
+		}
+	}
+
+	polarCli := s.polarClient
+	if useSandbox {
+		polarCli = s.polarSandboxClient
+	}
+	if polarCli == nil {
+		if useSandbox {
+			renderErrorHTML(w, http.StatusServiceUnavailable, "Sandbox billing is not configured on this server (missing POLAR_SANDBOX_ACCESS_TOKEN).")
+		} else {
+			renderErrorHTML(w, http.StatusServiceUnavailable, "Billing is not configured on this server (missing POLAR_ACCESS_TOKEN).")
+		}
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -46,7 +63,12 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	prodID := s.productIDForPlan(plan.Key)
+	var prodID string
+	if useSandbox {
+		prodID = s.sandboxProductIDForPlan(plan.Key)
+	} else {
+		prodID = s.productIDForPlan(plan.Key)
+	}
 	if prodID == "" {
 		renderErrorHTML(w, http.StatusServiceUnavailable, "This pass plan is not configured yet on this server (missing Polar product ID).")
 		return
@@ -64,11 +86,12 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
-	checkout, err := s.polarClient.CreateCheckout(r.Context(), req)
+	checkout, err := polarCli.CreateCheckout(r.Context(), req)
 	if err != nil {
 		renderErrorHTML(w, http.StatusBadGateway, "Could not start Polar checkout session: "+err.Error())
 		return
 	}
+	w.Header().Set("Referrer-Policy", "origin")
 	http.Redirect(w, r, checkout.URL, http.StatusSeeOther)
 }
 
@@ -98,6 +121,21 @@ func (s *Server) productIDForPlan(planKey string) string {
 		return s.polarPass180ProductID
 	case "365d":
 		return s.polarPass365ProductID
+	default:
+		return ""
+	}
+}
+
+func (s *Server) sandboxProductIDForPlan(planKey string) string {
+	switch planKey {
+	case "30d":
+		return s.polarSandboxPass30ProductID
+	case "90d":
+		return s.polarSandboxPass90ProductID
+	case "180d":
+		return s.polarSandboxPass180ProductID
+	case "365d":
+		return s.polarSandboxPass365ProductID
 	default:
 		return ""
 	}
@@ -147,7 +185,7 @@ type polarOrderData struct {
 }
 
 func (s *Server) handlePolarWebhook(w http.ResponseWriter, r *http.Request) {
-	if s.polarWebhookSecret == "" {
+	if s.polarWebhookSecret == "" && s.polarSandboxWebhookSecret == "" {
 		writeError(w, http.StatusServiceUnavailable, "polar webhook secret not configured")
 		return
 	}
@@ -163,7 +201,13 @@ func (s *Server) handlePolarWebhook(w http.ResponseWriter, r *http.Request) {
 	whTS := r.Header.Get("webhook-timestamp")
 	whSig := r.Header.Get("webhook-signature")
 	now := s.now()
-	if !polar.VerifyWebhookSignature(rawBody, whID, whTS, whSig, s.polarWebhookSecret, now) {
+	verified := false
+	if s.polarWebhookSecret != "" && polar.VerifyWebhookSignature(rawBody, whID, whTS, whSig, s.polarWebhookSecret, now) {
+		verified = true
+	} else if s.polarSandboxWebhookSecret != "" && polar.VerifyWebhookSignature(rawBody, whID, whTS, whSig, s.polarSandboxWebhookSecret, now) {
+		verified = true
+	}
+	if !verified {
 		writeError(w, http.StatusUnauthorized, "invalid polar webhook signature")
 		return
 	}
@@ -192,19 +236,52 @@ func (s *Server) handlePolarWebhook(w http.ResponseWriter, r *http.Request) {
 		eventID = strings.TrimSpace(order.ID)
 	}
 	days := s.resolvePassDays(order)
+	planKey := s.resolvePassPlan(order, days)
 
 	switch evt.Type {
 	case "order.paid":
 		if refID != "" && days > 0 {
-			_, _, _ = s.store.ExtendUserPass(r.Context(), eventID, refID, days, customerID, now)
+			_, applied, err := s.store.ExtendUserPass(r.Context(), eventID, refID, days, customerID, now)
+			if err == nil && applied {
+				s.enqueuePartnerSyncForUser(r.Context(), eventID, refID, store.SyncActionActivate, planKey, days, strings.TrimSpace(order.ID), now)
+			}
 		}
 	case "order.refunded":
 		if refID != "" {
-			_ = s.store.RevokeUserPass(r.Context(), refID, now)
+			if err := s.store.RevokeUserPass(r.Context(), refID, now); err == nil {
+				revokeEventID := eventID
+				if revokeEventID != "" {
+					revokeEventID = revokeEventID + ":refund"
+				}
+				s.enqueuePartnerSyncForUser(r.Context(), revokeEventID, refID, store.SyncActionRevoke, planKey, days, strings.TrimSpace(order.ID), now)
+			}
 		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]bool{"received": true})
+}
+
+func (s *Server) resolvePassPlan(order polarOrderData, days int) string {
+	if planKey := strings.ToLower(stringFromMetadata(order.Metadata, "plan")); planKey != "" {
+		if _, ok := passPlans[planKey]; ok {
+			return planKey
+		}
+	}
+	switch days {
+	case 30:
+		return "30d"
+	case 90:
+		return "90d"
+	case 180:
+		return "180d"
+	case 365:
+		return "365d"
+	default:
+		if days > 0 {
+			return strconv.Itoa(days) + "d"
+		}
+		return ""
+	}
 }
 
 func (s *Server) resolvePassDays(order polarOrderData) int {
@@ -227,13 +304,13 @@ func (s *Server) resolvePassDays(order polarOrderData) int {
 		prodName = order.Product.Name
 	}
 	switch {
-	case s.polarPass365ProductID != "" && prodID == s.polarPass365ProductID:
+	case (s.polarPass365ProductID != "" && prodID == s.polarPass365ProductID) || (s.polarSandboxPass365ProductID != "" && prodID == s.polarSandboxPass365ProductID):
 		return 365
-	case s.polarPass180ProductID != "" && prodID == s.polarPass180ProductID:
+	case (s.polarPass180ProductID != "" && prodID == s.polarPass180ProductID) || (s.polarSandboxPass180ProductID != "" && prodID == s.polarSandboxPass180ProductID):
 		return 180
-	case s.polarPass90ProductID != "" && prodID == s.polarPass90ProductID:
+	case (s.polarPass90ProductID != "" && prodID == s.polarPass90ProductID) || (s.polarSandboxPass90ProductID != "" && prodID == s.polarSandboxPass90ProductID):
 		return 90
-	case s.polarPass30ProductID != "" && prodID == s.polarPass30ProductID:
+	case (s.polarPass30ProductID != "" && prodID == s.polarPass30ProductID) || (s.polarSandboxPass30ProductID != "" && prodID == s.polarSandboxPass30ProductID):
 		return 30
 	case strings.Contains(prodName, "365"):
 		return 365

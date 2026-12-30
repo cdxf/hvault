@@ -48,9 +48,20 @@ type Options struct {
 	PolarAPIBase          string // optional override (default: https://api.polar.sh)
 	PolarPass30ProductID  string
 	PolarPass90ProductID  string
-	PolarPass180ProductID string
-	PolarPass365ProductID string
-	BinDir                string // optional directory containing prebuilt hvault-<os>-<arch> binaries
+	PolarPass180ProductID        string
+	PolarPass365ProductID        string
+	PolarSandboxAccessToken      string
+	PolarSandboxWebhookSecret    string
+	PolarSandboxAPIBase          string // optional override (default: https://sandbox-api.polar.sh)
+	PolarSandboxPass30ProductID  string
+	PolarSandboxPass90ProductID  string
+	PolarSandboxPass180ProductID string
+	PolarSandboxPass365ProductID string
+	InternalAPISecret            string   // shared secret protecting /v1/internal/*
+	ExternalReturnOrigins []string // allowlisted origins for external checkout return_url
+	PartnerSyncURL        string   // outbound webhook URL on partner (go_server) for plan activation sync
+	PartnerSyncSecret     string   // HMAC signing secret for outbound partner sync webhooks
+	BinDir                string   // optional directory containing prebuilt hvault-<os>-<arch> binaries
 	HTTPClient            *http.Client
 }
 
@@ -70,8 +81,21 @@ type Server struct {
 	polarWebhookSecret    string
 	polarPass30ProductID  string
 	polarPass90ProductID  string
-	polarPass180ProductID string
-	polarPass365ProductID string
+	polarPass180ProductID        string
+	polarPass365ProductID        string
+	polarSandboxClient           *polar.Client
+	polarSandboxWebhookSecret    string
+	polarSandboxPass30ProductID  string
+	polarSandboxPass90ProductID  string
+	polarSandboxPass180ProductID string
+	polarSandboxPass365ProductID string
+	healthMu                     sync.Mutex
+	healthCache                  paymentHealthResponse
+	healthCacheAt                time.Time
+	internalAPISecret            string
+	externalReturnOrigins []string
+	partnerSyncURL        string
+	partnerSyncSecret     string
 	binDir                string
 	buildMu               sync.Mutex
 	httpClient            *http.Client
@@ -121,6 +145,15 @@ func NewWithOptions(st store.Store, opts Options) *Server {
 		polarCli = polar.New(opts.PolarAccessToken, opts.PolarAPIBase)
 		polarCli.HTTPClient = httpCli
 	}
+	var polarSandboxCli *polar.Client
+	if strings.TrimSpace(opts.PolarSandboxAccessToken) != "" {
+		sbBase := strings.TrimSpace(opts.PolarSandboxAPIBase)
+		if sbBase == "" {
+			sbBase = polar.SandboxAPIBase
+		}
+		polarSandboxCli = polar.New(opts.PolarSandboxAccessToken, sbBase)
+		polarSandboxCli.HTTPClient = httpCli
+	}
 
 	s := &Server{
 		store:                 st,
@@ -137,8 +170,18 @@ func NewWithOptions(st store.Store, opts Options) *Server {
 		polarWebhookSecret:    strings.TrimSpace(opts.PolarWebhookSecret),
 		polarPass30ProductID:  strings.TrimSpace(opts.PolarPass30ProductID),
 		polarPass90ProductID:  strings.TrimSpace(opts.PolarPass90ProductID),
-		polarPass180ProductID: strings.TrimSpace(opts.PolarPass180ProductID),
-		polarPass365ProductID: strings.TrimSpace(opts.PolarPass365ProductID),
+		polarPass180ProductID:        strings.TrimSpace(opts.PolarPass180ProductID),
+		polarPass365ProductID:        strings.TrimSpace(opts.PolarPass365ProductID),
+		polarSandboxClient:           polarSandboxCli,
+		polarSandboxWebhookSecret:    strings.TrimSpace(opts.PolarSandboxWebhookSecret),
+		polarSandboxPass30ProductID:  strings.TrimSpace(opts.PolarSandboxPass30ProductID),
+		polarSandboxPass90ProductID:  strings.TrimSpace(opts.PolarSandboxPass90ProductID),
+		polarSandboxPass180ProductID: strings.TrimSpace(opts.PolarSandboxPass180ProductID),
+		polarSandboxPass365ProductID: strings.TrimSpace(opts.PolarSandboxPass365ProductID),
+		internalAPISecret:            strings.TrimSpace(opts.InternalAPISecret),
+		externalReturnOrigins: parseAllowedOrigins(opts.ExternalReturnOrigins),
+		partnerSyncURL:        strings.TrimSpace(opts.PartnerSyncURL),
+		partnerSyncSecret:     strings.TrimSpace(opts.PartnerSyncSecret),
 		binDir:                strings.TrimSpace(opts.BinDir),
 		httpClient:            httpCli,
 		now:                   func() time.Time { return time.Now().UTC() },
@@ -151,6 +194,7 @@ func NewWithOptions(st store.Store, opts Options) *Server {
 func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /{$}", s.handleLandingPage)
 	s.mux.HandleFunc("GET /pricing", s.handlePricingPage)
+	s.mux.HandleFunc("GET /pay", s.handleExternalPayPage)
 	s.mux.HandleFunc("GET /terms", s.handleTermsPage)
 	s.mux.HandleFunc("GET /privacy", s.handlePrivacyPage)
 	s.mux.HandleFunc("GET /partials/install", s.handlePartialInstall)
@@ -169,6 +213,15 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /member/checkout", s.handleMemberCheckout)
 	s.mux.HandleFunc("POST /member/billing-portal", s.handleMemberBillingPortal)
 	s.mux.HandleFunc("POST /v1/webhooks/polar", s.handlePolarWebhook)
+
+	// Internal partner API (protected by HVAULT_INTERNAL_API_SECRET).
+	s.mux.Handle("GET /v1/internal/health/payment", s.requireInternalAuth(http.HandlerFunc(s.handleInternalPaymentHealth)))
+	s.mux.Handle("POST /v1/internal/pay-sessions", s.requireInternalAuth(http.HandlerFunc(s.handleInternalCreatePaySession)))
+	s.mux.Handle("POST /v1/internal/links", s.requireInternalAuth(http.HandlerFunc(s.handleInternalUpsertLink)))
+	s.mux.Handle("GET /v1/internal/links", s.requireInternalAuth(http.HandlerFunc(s.handleInternalGetLink)))
+	s.mux.Handle("DELETE /v1/internal/links", s.requireInternalAuth(http.HandlerFunc(s.handleInternalDeleteLink)))
+	s.mux.Handle("GET /v1/internal/sync-events", s.requireInternalAuth(http.HandlerFunc(s.handleInternalListSyncEvents)))
+	s.mux.Handle("POST /v1/internal/sync-events/{event_id}/retry", s.requireInternalAuth(http.HandlerFunc(s.handleInternalRetrySyncEvent)))
 	s.mux.HandleFunc("GET /auth/web/login", s.handleWebLoginStart)
 	s.mux.HandleFunc("POST /auth/logout", s.handleWebLogout)
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)

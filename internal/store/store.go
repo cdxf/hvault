@@ -17,6 +17,24 @@ var (
 	ErrAuthSessionNotFound = errors.New("auth session not found")
 	ErrAuthSessionExpired  = errors.New("auth session expired")
 	ErrAuthSessionInvalid  = errors.New("invalid auth session secret")
+	ErrLinkNotFound        = errors.New("external user link not found")
+	ErrLinkConflict        = errors.New("external user link conflict")
+	ErrPaySessionNotFound  = errors.New("external pay session not found")
+	ErrPaySessionExpired   = errors.New("external pay session expired")
+	ErrSyncEventNotFound   = errors.New("partner sync event not found")
+)
+
+// Partner integration constants.
+const (
+	PendingGoogleSubPrefix = "pending:"
+	DefaultPartnerGoServer = "go_server"
+
+	SyncActionActivate = "activate"
+	SyncActionRevoke   = "revoke"
+
+	SyncStatusPending   = "pending"
+	SyncStatusDelivered = "delivered"
+	SyncStatusFailed    = "failed"
 )
 
 // Membership tiers supported by hvault.
@@ -182,6 +200,53 @@ type PurgeResult struct {
 	FreedBytes      int64
 }
 
+// ExternalUserLink maps an hvault user to an account on a partner service (e.g. go_server).
+type ExternalUserLink struct {
+	ID             int64     `json:"id"`
+	HvaultUserID   string    `json:"hvault_user_id"`
+	Partner        string    `json:"partner"`
+	ExternalUserID string    `json:"external_user_id"`
+	ExternalEmail  string    `json:"external_email,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// ExternalPaySession tracks a short-lived server-created checkout handoff from a partner site.
+type ExternalPaySession struct {
+	Token          string    `json:"token"`
+	Partner        string    `json:"partner"`
+	ExternalUserID string    `json:"external_user_id"`
+	ExternalEmail  string    `json:"external_email,omitempty"`
+	ExternalName   string    `json:"external_name,omitempty"`
+	PlanKey        string    `json:"plan_key,omitempty"`
+	ReturnURL      string    `json:"return_url,omitempty"`
+	Sandbox        bool      `json:"sandbox,omitempty"`
+	HvaultUserID   string    `json:"hvault_user_id,omitempty"`
+	Status         string    `json:"status"` // pending, completed
+	ExpiresAt      time.Time `json:"expires_at"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+// PartnerSyncEvent is an outbox record for activating/revoking a pass on a partner service.
+type PartnerSyncEvent struct {
+	ID             int64      `json:"id"`
+	EventID        string     `json:"event_id"`
+	Partner        string     `json:"partner"`
+	HvaultUserID   string     `json:"hvault_user_id"`
+	ExternalUserID string     `json:"external_user_id"`
+	Action         string     `json:"action"` // activate | revoke
+	PlanKey        string     `json:"plan_key"`
+	Days           int        `json:"days"`
+	PolarOrderID   string     `json:"polar_order_id,omitempty"`
+	Status         string     `json:"status"` // pending | delivered | failed
+	Attempts       int        `json:"attempts"`
+	LastError      string     `json:"last_error,omitempty"`
+	NextRetryAt    time.Time  `json:"next_retry_at"`
+	DeliveredAt    *time.Time `json:"delivered_at,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
 // Store defines the persistence contract for hvaultd.
 type Store interface {
 	CreateProject(ctx context.Context, ownerID, name, initialMarkdown, agent, status string, now time.Time) (Project, Snapshot, error)
@@ -201,15 +266,36 @@ type Store interface {
 
 	UpsertGoogleUser(ctx context.Context, userID, googleSub, email, name, avatarURL string, now time.Time) (User, bool, error)
 	GetUserByID(ctx context.Context, userID string) (User, error)
+	GetUserByEmail(ctx context.Context, email string) (User, error)
+	ProvisionExternalUser(ctx context.Context, newUserID, partner, externalUserID, email, name string, now time.Time) (User, ExternalUserLink, error)
 	ExtendUserPass(ctx context.Context, eventID, userID string, days int, creemCustomerID string, now time.Time) (time.Time, bool, error)
 	RevokeUserPass(ctx context.Context, userID string, now time.Time) error
 	CreateAPIToken(ctx context.Context, userID, tokenHash, label string, now time.Time) error
 	LookupUserByTokenHash(ctx context.Context, tokenHash string, now time.Time) (User, error)
+
+	UpsertExternalUserLink(ctx context.Context, hvaultUserID, partner, externalUserID, externalEmail string, now time.Time) (ExternalUserLink, error)
+	GetExternalUserLinkByExternalID(ctx context.Context, partner, externalUserID string) (ExternalUserLink, error)
+	GetExternalUserLinkByHvaultUserID(ctx context.Context, partner, hvaultUserID string) (ExternalUserLink, error)
+	ListExternalUserLinksByHvaultUserID(ctx context.Context, hvaultUserID string) ([]ExternalUserLink, error)
+	DeleteExternalUserLink(ctx context.Context, partner, hvaultUserID, externalUserID string) error
+
+	CreateExternalPaySession(ctx context.Context, sess ExternalPaySession) (ExternalPaySession, error)
+	GetExternalPaySession(ctx context.Context, token string) (ExternalPaySession, error)
+	BindExternalPaySessionUser(ctx context.Context, token, hvaultUserID string) error
+	ConsumeExternalPaySessionReturnURL(ctx context.Context, token, hvaultUserID string, now time.Time) (string, error)
+
+	EnqueuePartnerSyncEvent(ctx context.Context, evt PartnerSyncEvent, now time.Time) (PartnerSyncEvent, bool, error)
+	ListDuePartnerSyncEvents(ctx context.Context, now time.Time, limit int) ([]PartnerSyncEvent, error)
+	MarkPartnerSyncDelivered(ctx context.Context, eventID string, now time.Time) error
+	MarkPartnerSyncRetry(ctx context.Context, eventID, lastErr string, nextRetryAt time.Time, failed bool, now time.Time) error
+	ListPartnerSyncEvents(ctx context.Context, status string, limit int) ([]PartnerSyncEvent, error)
+	ResetPartnerSyncEventForRetry(ctx context.Context, eventID string, now time.Time) (PartnerSyncEvent, error)
 
 	CreateAuthSession(ctx context.Context, id, pollSecret string, expiresAt, now time.Time) (AuthSession, error)
 	GetAuthSession(ctx context.Context, id string) (AuthSession, error)
 	CompleteAuthSession(ctx context.Context, id, userID, issuedToken string, now time.Time) error
 	ConsumeAuthSessionToken(ctx context.Context, id, pollSecret string, now time.Time) (AuthSession, User, error)
 
+	Ping(ctx context.Context) error
 	Close() error
 }

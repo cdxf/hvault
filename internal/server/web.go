@@ -26,9 +26,11 @@ var webTemplatesFS embed.FS
 var webTemplates = template.Must(template.ParseFS(webTemplatesFS, "templates/*.html"))
 
 const (
-	webSessionCookieName = "hvault_session"
-	webSessionPrefix     = "web_"
-	webSessionTTL        = 7 * 24 * time.Hour
+	webSessionCookieName      = "hvault_session"
+	checkoutSessionCookieName = "hvault_checkout_session"
+	webSessionPrefix          = "web_"
+	webSessionTTL             = 7 * 24 * time.Hour
+	checkoutSessionTTL        = 2 * time.Hour
 )
 
 type installPanelData struct {
@@ -204,6 +206,87 @@ func (s *Server) currentWebUser(r *http.Request) (*store.User, bool) {
 	return &u, true
 }
 
+func (s *Server) signCheckoutSession(userID, paySessionToken string, exp time.Time) string {
+	payload := base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf("%s|%s|%d", userID, paySessionToken, exp.Unix())))
+	mac := hmac.New(sha256.New, s.sessionSecret)
+	mac.Write([]byte("checkout:"))
+	mac.Write([]byte(payload))
+	sig := hex.EncodeToString(mac.Sum(nil))
+	return payload + "." + sig
+}
+
+func (s *Server) verifyCheckoutSession(cookieVal string, now time.Time) (string, string, bool) {
+	parts := strings.SplitN(cookieVal, ".", 2)
+	if len(parts) != 2 {
+		return "", "", false
+	}
+	payload, sig := parts[0], parts[1]
+	mac := hmac.New(sha256.New, s.sessionSecret)
+	mac.Write([]byte("checkout:"))
+	mac.Write([]byte(payload))
+	expected := hex.EncodeToString(mac.Sum(nil))
+	if subtle.ConstantTimeCompare([]byte(sig), []byte(expected)) != 1 {
+		return "", "", false
+	}
+
+	raw, err := base64.RawURLEncoding.DecodeString(payload)
+	if err != nil {
+		return "", "", false
+	}
+	fields := strings.SplitN(string(raw), "|", 3)
+	if len(fields) != 3 || fields[0] == "" {
+		return "", "", false
+	}
+	expUnix, err := strconv.ParseInt(fields[2], 10, 64)
+	if err != nil || now.Unix() > expUnix {
+		return "", "", false
+	}
+	return fields[0], fields[1], true
+}
+
+func (s *Server) setCheckoutSessionCookie(w http.ResponseWriter, r *http.Request, userID, paySessionToken string) {
+	exp := s.now().Add(checkoutSessionTTL)
+	val := s.signCheckoutSession(userID, paySessionToken, exp)
+	http.SetCookie(w, &http.Cookie{
+		Name:     checkoutSessionCookieName,
+		Value:    val,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+		Expires:  exp,
+		MaxAge:   int(checkoutSessionTTL.Seconds()),
+	})
+}
+
+func (s *Server) clearCheckoutSessionCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     checkoutSessionCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+		MaxAge:   -1,
+	})
+}
+
+// currentCheckoutUser resolves the user for checkout-only routes:
+// prefers the checkout-scoped cookie (when arriving via /pay?session=...) and falls back to the full web session.
+func (s *Server) currentCheckoutUser(r *http.Request) (*store.User, string, bool) {
+	if c, err := r.Cookie(checkoutSessionCookieName); err == nil && c.Value != "" {
+		if userID, payToken, ok := s.verifyCheckoutSession(c.Value, s.now()); ok {
+			if u, err := s.store.GetUserByID(r.Context(), userID); err == nil {
+				return &u, payToken, true
+			}
+		}
+	}
+	if u, ok := s.currentWebUser(r); ok {
+		return u, "", true
+	}
+	return nil, "", false
+}
+
 func (s *Server) handleLandingPage(w http.ResponseWriter, r *http.Request) {
 	publicURL := s.resolvePublicURL(r)
 	user, signedIn := s.currentWebUser(r)
@@ -357,6 +440,19 @@ func (s *Server) handleWebLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMemberPage(w http.ResponseWriter, r *http.Request) {
+	// If returning from Polar checkout for an external pay session, bounce back to the partner return_url.
+	if r.URL.Query().Get("checkout") == "success" {
+		if c, err := r.Cookie(checkoutSessionCookieName); err == nil && c.Value != "" {
+			if userID, payToken, ok := s.verifyCheckoutSession(c.Value, s.now()); ok && payToken != "" {
+				returnURL, _ := s.store.ConsumeExternalPaySessionReturnURL(r.Context(), payToken, userID, s.now())
+				s.clearCheckoutSessionCookie(w, r)
+				if validated, err := s.validateExternalReturnURL(returnURL); err == nil && validated != "" {
+					http.Redirect(w, r, validated, http.StatusFound)
+					return
+				}
+			}
+		}
+	}
 	s.renderMemberPage(w, r, "")
 }
 
