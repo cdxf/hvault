@@ -212,6 +212,8 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /member/projects/{name}/files/{path...}", s.handleMemberDownloadFile)
 	s.mux.HandleFunc("POST /member/tokens", s.handleMemberCreateToken)
 	s.mux.HandleFunc("POST /member/checkout", s.handleMemberCheckout)
+	s.mux.HandleFunc("GET /member/billing", s.handleMemberBillingPage)
+	s.mux.HandleFunc("GET /member/billing/orders/{id}/invoice", s.handleMemberDownloadInvoice)
 	s.mux.HandleFunc("POST /member/billing-portal", s.handleMemberBillingPortal)
 	s.mux.HandleFunc("POST /v1/webhooks/polar", s.handlePolarWebhook)
 

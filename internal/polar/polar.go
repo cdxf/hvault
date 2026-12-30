@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -161,6 +162,125 @@ func (c *Client) CreateCustomerPortal(ctx context.Context, customerID, externalC
 		return CustomerSessionResponse{}, fmt.Errorf("polar customer session response missing customer_portal_url")
 	}
 	return out, nil
+}
+
+// Order represents a Polar.sh order returned by GET /v1/orders/.
+type Order struct {
+	ID                 string    `json:"id"`
+	CreatedAt          time.Time `json:"created_at"`
+	Status             string    `json:"status"`
+	Paid               bool      `json:"paid"`
+	TotalAmount        int       `json:"total_amount"`
+	RefundedAmount     int       `json:"refunded_amount"`
+	Currency           string    `json:"currency"`
+	InvoiceNumber      string    `json:"invoice_number"`
+	IsInvoiceGenerated bool      `json:"is_invoice_generated"`
+	Description        string    `json:"description"`
+	CustomerID         string    `json:"customer_id"`
+	Customer           *struct {
+		ID         string `json:"id"`
+		ExternalID string `json:"external_id"`
+	} `json:"customer"`
+}
+
+func (c *Client) ListCustomerOrders(ctx context.Context, customerID string, limit int) ([]Order, error) {
+	customerID = strings.TrimSpace(customerID)
+	if customerID == "" {
+		return nil, nil
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 25
+	}
+	endpoint := fmt.Sprintf("%s/v1/orders/?customer_id=%s&limit=%d", c.BaseURL, url.QueryEscape(customerID), limit)
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+c.AccessToken)
+	httpReq.Header.Set("User-Agent", "hvault/1.0")
+
+	resp, err := c.httpClient().Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return nil, fmt.Errorf("polar list orders returned %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
+	}
+	var out struct {
+		Items []Order `json:"items"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, fmt.Errorf("decode polar orders: %w", err)
+	}
+	return out.Items, nil
+}
+
+func (c *Client) GetOrder(ctx context.Context, orderID string) (Order, error) {
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return Order{}, fmt.Errorf("missing order id")
+	}
+	endpoint := fmt.Sprintf("%s/v1/orders/%s", c.BaseURL, url.PathEscape(orderID))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return Order{}, err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+c.AccessToken)
+	httpReq.Header.Set("User-Agent", "hvault/1.0")
+
+	resp, err := c.httpClient().Do(httpReq)
+	if err != nil {
+		return Order{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return Order{}, fmt.Errorf("polar get order returned %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
+	}
+	var out Order
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return Order{}, fmt.Errorf("decode polar order: %w", err)
+	}
+	return out, nil
+}
+
+func (c *Client) GetOrderInvoiceURL(ctx context.Context, orderID string) (string, error) {
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return "", fmt.Errorf("missing order id")
+	}
+	endpoint := fmt.Sprintf("%s/v1/orders/%s/invoice", c.BaseURL, url.PathEscape(orderID))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return "", err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+c.AccessToken)
+	httpReq.Header.Set("User-Agent", "hvault/1.0")
+
+	resp, err := c.httpClient().Do(httpReq)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return "", fmt.Errorf("polar get invoice returned %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
+	}
+	var out struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return "", fmt.Errorf("decode polar invoice response: %w", err)
+	}
+	if strings.TrimSpace(out.URL) == "" {
+		return "", fmt.Errorf("polar invoice response missing url")
+	}
+	return strings.TrimSpace(out.URL), nil
 }
 
 func (c *Client) httpClient() *http.Client {

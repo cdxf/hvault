@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -166,39 +167,195 @@ func (s *Server) sandboxProductIDForPlan(planKey string) string {
 }
 
 func (s *Server) handleMemberBillingPortal(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/member/billing", http.StatusSeeOther)
+}
+
+type billingOrderView struct {
+	ID                 string
+	DateText           string
+	InvoiceNumber      string
+	Description        string
+	AmountText         string
+	Status             string
+	IsInvoiceGenerated bool
+}
+
+func formatPolarAmount(cents int, currency string) string {
+	cur := strings.ToUpper(strings.TrimSpace(currency))
+	if cur == "" || cur == "USD" {
+		return fmt.Sprintf("$%.2f", float64(cents)/100.0)
+	}
+	return fmt.Sprintf("%.2f %s", float64(cents)/100.0, cur)
+}
+
+func (s *Server) handleMemberBillingPage(w http.ResponseWriter, r *http.Request) {
 	user, ok := s.currentWebUser(r)
 	if !ok {
 		http.Redirect(w, r, "/auth/web/login", http.StatusFound)
 		return
 	}
-	if s.polarClient == nil && s.polarSandboxClient == nil {
-		renderErrorHTML(w, http.StatusServiceUnavailable, "Billing is not configured on this server.")
-		return
-	}
-	if user.BillingCustomerID == "" {
-		renderErrorHTML(w, http.StatusBadRequest, "No Polar billing profile is linked to this account yet.")
-		return
+
+	now := s.now()
+	effectiveTier := user.EffectiveTier(now)
+	var expiresText string
+	var daysRemaining int
+	if user.IsPassActive(now) && user.MembershipExpiresAt != nil {
+		expiresText = user.MembershipExpiresAt.UTC().Format("2006-01-02 15:04 UTC")
+		daysRemaining = int(user.MembershipExpiresAt.UTC().Sub(now.UTC()).Hours()/24) + 1
 	}
 
 	var (
-		portal polar.CustomerSessionResponse
-		err    error
+		rawOrders []polar.Order
+		loadErr   string
 	)
-	if s.polarClient != nil {
-		portal, err = s.polarClient.CreateCustomerPortal(r.Context(), user.BillingCustomerID, user.ID)
-	}
-	if (s.polarClient == nil || err != nil) && s.polarSandboxClient != nil {
-		if sbPortal, sbErr := s.polarSandboxClient.CreateCustomerPortal(r.Context(), user.BillingCustomerID, user.ID); sbErr == nil {
-			portal = sbPortal
-			err = nil
+	if user.BillingCustomerID != "" {
+		if s.polarClient != nil {
+			if orders, err := s.polarClient.ListCustomerOrders(r.Context(), user.BillingCustomerID, 50); err == nil && len(orders) > 0 {
+				rawOrders = orders
+			} else if err != nil && s.polarSandboxClient == nil {
+				log.Printf("list live polar orders failed (user=%s): %v", user.ID, err)
+				loadErr = "Could not load order history right now. Please try again shortly."
+			}
+		}
+		if len(rawOrders) == 0 && s.polarSandboxClient != nil {
+			if sbOrders, err := s.polarSandboxClient.ListCustomerOrders(r.Context(), user.BillingCustomerID, 50); err == nil {
+				rawOrders = sbOrders
+				loadErr = ""
+			} else if loadErr == "" {
+				log.Printf("list sandbox polar orders failed (user=%s): %v", user.ID, err)
+				loadErr = "Could not load order history right now. Please try again shortly."
+			}
 		}
 	}
-	if err != nil {
-		log.Printf("billing portal error (user=%s customer=%s): %v", user.ID, user.BillingCustomerID, err)
-		renderErrorHTML(w, http.StatusBadGateway, "Could not open Polar customer portal.")
+
+	orders := make([]billingOrderView, 0, len(rawOrders))
+	for _, o := range rawOrders {
+		desc := strings.TrimSpace(o.Description)
+		if desc == "" {
+			desc = "hvault Pass"
+		}
+		invNum := strings.TrimSpace(o.InvoiceNumber)
+		if invNum == "" {
+			invNum = o.ID
+		}
+		status := strings.ToLower(strings.TrimSpace(o.Status))
+		if o.RefundedAmount > 0 && o.RefundedAmount >= o.TotalAmount {
+			status = "refunded"
+		}
+		orders = append(orders, billingOrderView{
+			ID:                 o.ID,
+			DateText:           o.CreatedAt.UTC().Format("2006-01-02 15:04 UTC"),
+			InvoiceNumber:      invNum,
+			Description:        desc,
+			AmountText:         formatPolarAmount(o.TotalAmount, o.Currency),
+			Status:             status,
+			IsInvoiceGenerated: o.IsInvoiceGenerated,
+		})
+	}
+
+	data := struct {
+		User           *store.User
+		EffectiveTier  string
+		ExpiresText    string
+		DaysRemaining  int
+		BillingEnabled bool
+		Orders         []billingOrderView
+		LoadError      string
+	}{
+		User:           user,
+		EffectiveTier:  effectiveTier,
+		ExpiresText:    expiresText,
+		DaysRemaining:  daysRemaining,
+		BillingEnabled: s.polarClient != nil || s.polarSandboxClient != nil,
+		Orders:         orders,
+		LoadError:      loadErr,
+	}
+
+	w.Header().Set("Referrer-Policy", "origin")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_ = webTemplates.ExecuteTemplate(w, "billing", data)
+}
+
+func (s *Server) handleMemberDownloadInvoice(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.currentWebUser(r)
+	if !ok {
+		http.Redirect(w, r, "/auth/web/login", http.StatusFound)
 		return
 	}
-	http.Redirect(w, r, portal.CustomerPortalURL, http.StatusSeeOther)
+	orderID := strings.TrimSpace(r.PathValue("id"))
+	if orderID == "" {
+		renderErrorHTML(w, http.StatusBadRequest, "Missing order ID.")
+		return
+	}
+
+	// Resolve order ownership on live Polar first, falling back to sandbox Polar.
+	var (
+		matchedClient *polar.Client
+		matchedOrder  polar.Order
+	)
+	for _, cli := range []*polar.Client{s.polarClient, s.polarSandboxClient} {
+		if cli == nil {
+			continue
+		}
+		o, err := cli.GetOrder(r.Context(), orderID)
+		if err != nil {
+			continue
+		}
+		owns := (user.BillingCustomerID != "" && o.CustomerID == user.BillingCustomerID) ||
+			(o.Customer != nil && o.Customer.ExternalID == user.ID)
+		if owns {
+			matchedClient = cli
+			matchedOrder = o
+			break
+		}
+	}
+	if matchedClient == nil {
+		renderErrorHTML(w, http.StatusNotFound, "Invoice not found for your account.")
+		return
+	}
+
+	invoiceURL, err := matchedClient.GetOrderInvoiceURL(r.Context(), matchedOrder.ID)
+	if err != nil {
+		log.Printf("get polar invoice url failed (user=%s order=%s): %v", user.ID, matchedOrder.ID, err)
+		renderErrorHTML(w, http.StatusBadGateway, "Invoice is not ready yet. Please try again in a moment.")
+		return
+	}
+
+	pdfReq, err := http.NewRequestWithContext(r.Context(), http.MethodGet, invoiceURL, nil)
+	if err != nil {
+		renderErrorHTML(w, http.StatusInternalServerError, "Could not prepare invoice download.")
+		return
+	}
+	pdfResp, err := s.httpClient.Do(pdfReq)
+	if err != nil {
+		log.Printf("fetch polar invoice pdf failed (order=%s): %v", matchedOrder.ID, err)
+		renderErrorHTML(w, http.StatusBadGateway, "Could not download invoice PDF.")
+		return
+	}
+	defer pdfResp.Body.Close()
+
+	if pdfResp.StatusCode < 200 || pdfResp.StatusCode >= 300 {
+		renderErrorHTML(w, http.StatusBadGateway, "Could not download invoice PDF.")
+		return
+	}
+
+	filename := "hvault-invoice.pdf"
+	if inv := strings.TrimSpace(matchedOrder.InvoiceNumber); inv != "" {
+		safe := strings.Map(func(r rune) rune {
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+				return r
+			}
+			return '-'
+		}, inv)
+		filename = "Invoice-" + safe + ".pdf"
+	}
+
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename=%q`, filename))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, io.LimitReader(pdfResp.Body, 25<<20))
 }
 
 type polarWebhookEvent struct {

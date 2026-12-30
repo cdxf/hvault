@@ -243,14 +243,23 @@ func TestPolarOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 		t.Fatalf("member page missing active pass / 365d / 10 GB info")
 	}
 
-	// 8. Member billing portal redirects to Polar customer portal link.
+	// 8. Member billing portal redirects to hvault's native /member/billing page.
 	portalResp, err := noRedirectBrowser.Post(ts.URL+"/member/billing-portal", "application/x-www-form-urlencoded", nil)
 	if err != nil {
 		t.Fatalf("POST /member/billing-portal: %v", err)
 	}
 	portalResp.Body.Close()
-	if portalResp.StatusCode != http.StatusSeeOther || portalResp.Header.Get("Location") != "https://polar.sh/hvault/portal/session_123" {
+	if portalResp.StatusCode != http.StatusSeeOther || portalResp.Header.Get("Location") != "/member/billing" {
 		t.Fatalf("unexpected portal redirect: %d %q", portalResp.StatusCode, portalResp.Header.Get("Location"))
+	}
+	billingResp, err := browser.Get(ts.URL + "/member/billing")
+	if err != nil {
+		t.Fatalf("GET /member/billing: %v", err)
+	}
+	billingHTML, _ := io.ReadAll(billingResp.Body)
+	billingResp.Body.Close()
+	if billingResp.StatusCode != http.StatusOK || !strings.Contains(string(billingHTML), "Billing &amp; Receipts") {
+		t.Fatalf("unexpected GET /member/billing response: %d", billingResp.StatusCode)
 	}
 
 	// 9. order.refunded revokes pass back to free.

@@ -84,9 +84,7 @@
             <a href="/pay?plan=180d" hx-boost="false" class="inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 active:translate-y-0.5 active:shadow-none transition-all">180 Days — $75</a>
             <a href="/pay?plan=365d" hx-boost="false" class="inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 active:translate-y-0.5 active:shadow-none transition-all">365 Days — $145</a>
             {{if .User.BillingCustomerID}}
-              <form method="POST" action="/member/billing-portal" hx-boost="false" class="m-0">
-                <button type="submit" class="bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 hover:bg-amber-50 transition-all cursor-pointer">Receipts &amp; Billing</button>
-              </form>
+              <a href="/member/billing" class="inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 hover:bg-amber-50 transition-all">Receipts &amp; Billing</a>
             {{end}}
           </div>
           <p class="font-mono text-[11px] text-zinc-500 mt-3">One-time payment only (no auto-renewal). Extra passes stack onto your current expiry.</p>
