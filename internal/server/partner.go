@@ -623,9 +623,14 @@ func (s *Server) handleExternalPayPage(w http.ResponseWriter, r *http.Request) {
 		Plans:          plans,
 		AccountEmail:   accountEmail,
 	}
+	tmplName := "pay_member"
+	if sessionToken != "" {
+		tmplName = "pay"
+	}
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_ = webTemplates.ExecuteTemplate(w, "pay", data)
+	_ = webTemplates.ExecuteTemplate(w, tmplName, data)
 }
 
 type partnerSyncPayload struct {
