@@ -195,6 +195,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /{$}", s.handleLandingPage)
 	s.mux.HandleFunc("GET /pricing", s.handlePricingPage)
 	s.mux.HandleFunc("GET /pay", s.handleExternalPayPage)
+	s.mux.HandleFunc("GET /assets/polar-embed.js", s.handlePolarEmbedJS)
 	s.mux.HandleFunc("GET /terms", s.handleTermsPage)
 	s.mux.HandleFunc("GET /privacy", s.handlePrivacyPage)
 	s.mux.HandleFunc("GET /partials/install", s.handlePartialInstall)

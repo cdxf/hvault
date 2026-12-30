@@ -23,6 +23,9 @@ import (
 //go:embed templates/*.html
 var webTemplatesFS embed.FS
 
+//go:embed assets/polar-embed.js
+var polarEmbedJS []byte
+
 var webTemplates = template.Must(template.ParseFS(webTemplatesFS, "templates/*.html"))
 
 const (
@@ -285,6 +288,13 @@ func (s *Server) currentCheckoutUser(r *http.Request) (*store.User, string, bool
 		return u, "", true
 	}
 	return nil, "", false
+}
+
+func (s *Server) handlePolarEmbedJS(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(polarEmbedJS)
 }
 
 func (s *Server) handleLandingPage(w http.ResponseWriter, r *http.Request) {

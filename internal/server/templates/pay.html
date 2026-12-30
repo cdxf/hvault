@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="origin">
-  <title>Checkout — JavQuick / JavMovi Premium</title>
+  <title>Checkout — {{if .IsPartner}}JavQuick / JavMovi Premium{{else}}hvault Pass{{end}}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -27,14 +27,23 @@
             <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/>
           </svg>
         </span>
-        <span class="text-base font-extrabold tracking-tight text-white">JavQuick <span class="text-gray-500 font-normal">/</span> JavMovi</span>
+        {{if .IsPartner}}
+          <span class="text-base font-extrabold tracking-tight text-white">JavQuick <span class="text-gray-500 font-normal">/</span> JavMovi</span>
+        {{else}}
+          <a href="/member" class="text-base font-extrabold tracking-tight text-white hover:text-amber-300 transition-colors">hvault</a>
+        {{end}}
       </div>
-      <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-          <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-        </svg>
-        Secure Checkout
-      </span>
+      <div class="flex items-center gap-3">
+        {{if not .IsPartner}}
+          <a href="/member" class="text-xs font-medium text-gray-400 hover:text-white transition-colors">&larr; Member Portal</a>
+        {{end}}
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+          <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          Secure Checkout
+        </span>
+      </div>
     </div>
   </header>
 
@@ -60,7 +69,7 @@
           </div>
 
           <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            JavQuick / JavMovi &mdash; {{.Selected.Title}}
+            {{if .IsPartner}}JavQuick / JavMovi{{else}}hvault Pro Pass{{end}} &mdash; {{.Selected.Title}}
           </h1>
           <p class="text-sm text-gray-400 mt-1">
             One-time payment &middot; No recurring billing &middot; Unused days stack automatically
@@ -83,28 +92,26 @@
         <!-- Included Benefits -->
         <div class="px-6 py-5 border-b border-gray-800">
           <h2 class="text-xs font-bold uppercase tracking-wider text-gray-400 mb-3">Included with your {{.Selected.Title}} Plan</h2>
-          <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-gray-300">
-            <li class="flex items-center gap-2">
-              <span class="text-amber-400 font-bold">&check;</span> Unlimited downloads/day &amp; no cooldown
-            </li>
-            <li class="flex items-center gap-2">
-              <span class="text-amber-400 font-bold">&check;</span> 50 GB daily bandwidth
-            </li>
-            <li class="flex items-center gap-2">
-              <span class="text-amber-400 font-bold">&check;</span> Uncapped download speed
-            </li>
-            <li class="flex items-center gap-2">
-              <span class="text-amber-400 font-bold">&check;</span> Zero advertising across all sites
-            </li>
-            <li class="flex items-center gap-2">
-              <span class="text-amber-400 font-bold">&check;</span> Short direct download links
-            </li>
-            <li class="flex items-center gap-2">
-              <span class="text-amber-400 font-bold">&check;</span> Priority support
-            </li>
-          </ul>
+          {{if .IsPartner}}
+            <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-gray-300">
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Unlimited downloads/day &amp; no cooldown</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> 50 GB daily bandwidth</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Uncapped download speed</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Zero advertising across all sites</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Short direct download links</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Priority support</li>
+            </ul>
+          {{else}}
+            <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-gray-300">
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Unlimited active handoff projects</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> 10 GB scratch &amp; external file storage</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Retained 30 days after pass ends</li>
+              <li class="flex items-center gap-2"><span class="text-amber-400 font-bold">&check;</span> Immutable snapshot version history</li>
+            </ul>
+          {{end}}
         </div>
 
+        {{if .IsPartner}}
         <!-- Billing / Invoice Notice -->
         <div class="px-6 py-4 bg-amber-950/25 border-b border-gray-800">
           <div class="flex items-start gap-3">
@@ -121,6 +128,7 @@
             </div>
           </div>
         </div>
+        {{end}}
 
         <!-- Primary Action -->
         <div class="p-6">
@@ -163,7 +171,7 @@
     One-time payment &middot; Never auto-renews &middot; Card, Apple Pay, Google Pay &amp; Bank supported
   </footer>
 
-  <script defer src="https://cdn.jsdelivr.net/npm/@polar-sh/checkout@latest/dist/embed.global.js"></script>
+  <script defer src="/assets/polar-embed.js"></script>
   <script>
     (function () {
       var errEl = document.getElementById('checkout-error');
@@ -210,7 +218,7 @@
             var embedApi = (window.Polar && window.Polar.EmbedCheckout) || window.PolarEmbedCheckout;
             if (embedApi && typeof embedApi.create === 'function') {
               try {
-                var checkout = await embedApi.create(data.url, 'dark');
+                var checkout = await embedApi.create(data.url, { theme: 'dark' });
                 checkout.addEventListener('success', function (ev) {
                   if (!ev || !ev.detail || !ev.detail.redirect) {
                     window.location.assign('/member?checkout=success');

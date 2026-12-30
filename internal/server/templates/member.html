@@ -78,24 +78,11 @@
         <p class="text-xs font-mono text-zinc-500">Account: <strong class="text-zinc-900">{{if .User.Name}}{{.User.Name}} ({{.User.Email}}){{else}}{{.User.Email}}{{end}}</strong></p>
 
         {{if .BillingEnabled}}
-          <div id="member-checkout-error" class="hidden mt-4 rounded-xl bg-red-50 border border-red-300 px-3.5 py-2.5 text-xs font-semibold text-red-800"></div>
           <div class="flex flex-wrap gap-2 mt-5 pt-4 border-t border-zinc-200">
-            <form method="POST" action="/member/checkout" hx-boost="false" data-polar-embed-form class="m-0">
-              <input type="hidden" name="plan" value="30d">
-              <button type="submit" class="bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 active:translate-y-0.5 active:shadow-none disabled:opacity-60 transition-all cursor-pointer">30 Days — $15</button>
-            </form>
-            <form method="POST" action="/member/checkout" hx-boost="false" data-polar-embed-form class="m-0">
-              <input type="hidden" name="plan" value="90d">
-              <button type="submit" class="bg-zinc-900 text-white font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_rgba(24,24,27,0.35)] hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-60 transition-all cursor-pointer">90 Days — $40</button>
-            </form>
-            <form method="POST" action="/member/checkout" hx-boost="false" data-polar-embed-form class="m-0">
-              <input type="hidden" name="plan" value="180d">
-              <button type="submit" class="bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 active:translate-y-0.5 active:shadow-none disabled:opacity-60 transition-all cursor-pointer">180 Days — $75</button>
-            </form>
-            <form method="POST" action="/member/checkout" hx-boost="false" data-polar-embed-form class="m-0">
-              <input type="hidden" name="plan" value="365d">
-              <button type="submit" class="bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 active:translate-y-0.5 active:shadow-none disabled:opacity-60 transition-all cursor-pointer">365 Days — $145</button>
-            </form>
+            <a href="/pay?plan=30d" hx-boost="false" class="inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 active:translate-y-0.5 active:shadow-none transition-all">30 Days — $15</a>
+            <a href="/pay?plan=90d" hx-boost="false" class="inline-flex items-center justify-center bg-zinc-900 text-white font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_rgba(24,24,27,0.35)] hover:-translate-y-0.5 active:translate-y-0.5 transition-all">90 Days — $40</a>
+            <a href="/pay?plan=180d" hx-boost="false" class="inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 active:translate-y-0.5 active:shadow-none transition-all">180 Days — $75</a>
+            <a href="/pay?plan=365d" hx-boost="false" class="inline-flex items-center justify-center bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 active:translate-y-0.5 active:shadow-none transition-all">365 Days — $145</a>
             {{if .User.BillingCustomerID}}
               <form method="POST" action="/member/billing-portal" hx-boost="false" class="m-0">
                 <button type="submit" class="bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 hover:bg-amber-50 transition-all cursor-pointer">Receipts &amp; Billing</button>
@@ -185,76 +172,5 @@
 
   {{template "site_footer" .}}
   {{template "copy_script" .}}
-  {{if .BillingEnabled}}
-  <script defer src="https://cdn.jsdelivr.net/npm/@polar-sh/checkout@latest/dist/embed.global.js"></script>
-  <script>
-    (function () {
-      var errEl = document.getElementById('member-checkout-error');
-      function showError(msg) {
-        if (!errEl) return;
-        errEl.textContent = msg || 'Could not open checkout. Please try again.';
-        errEl.classList.remove('hidden');
-      }
-      function clearError() {
-        if (!errEl) return;
-        errEl.textContent = '';
-        errEl.classList.add('hidden');
-      }
-      document.querySelectorAll('form[data-polar-embed-form]').forEach(function (form) {
-        form.addEventListener('submit', async function (e) {
-          e.preventDefault();
-          clearError();
-          var btn = form.querySelector('button[type="submit"]');
-          var origText = btn ? btn.textContent : '';
-          if (btn) {
-            btn.disabled = true;
-            btn.textContent = 'Opening...';
-          }
-          var resetBtn = function () {
-            if (btn) {
-              btn.disabled = false;
-              btn.textContent = origText;
-            }
-          };
-          try {
-            var res = await fetch('/member/checkout', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: {
-                'Accept': 'application/json',
-                'X-Requested-With': 'fetch',
-                'Content-Type': 'application/x-www-form-urlencoded'
-              },
-              body: new URLSearchParams(new FormData(form))
-            });
-            var data = await res.json().catch(function () { return {}; });
-            if (!res.ok || !data.url) {
-              showError(data.error || 'Could not start checkout session.');
-              resetBtn();
-              return;
-            }
-            var embedApi = (window.Polar && window.Polar.EmbedCheckout) || window.PolarEmbedCheckout;
-            if (embedApi && typeof embedApi.create === 'function') {
-              try {
-                var checkout = await embedApi.create(data.url, 'light');
-                checkout.addEventListener('success', function (ev) {
-                  if (!ev || !ev.detail || !ev.detail.redirect) {
-                    window.location.assign('/member?checkout=success');
-                  }
-                });
-                checkout.addEventListener('close', resetBtn);
-                return;
-              } catch (_) {}
-            }
-            window.location.assign(data.url);
-          } catch (_) {
-            showError('Network error. Please try again.');
-            resetBtn();
-          }
-        });
-      });
-    })();
-  </script>
-  {{end}}
 </body>
 </html>{{end}}

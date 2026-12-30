@@ -612,11 +612,13 @@ func (s *Server) handleExternalPayPage(w http.ResponseWriter, r *http.Request) {
 
 	data := struct {
 		BillingEnabled bool
+		IsPartner      bool
 		Selected       payPlanCard
 		Plans          []payPlanCard
 		AccountEmail   string
 	}{
 		BillingEnabled: billingEnabled,
+		IsPartner:      sessionToken != "",
 		Selected:       selectedCard,
 		Plans:          plans,
 		AccountEmail:   accountEmail,
