@@ -8,28 +8,20 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hvault/hvault/internal/creem"
-)
-
-const (
-	defaultPass30ExternalID  = "hvault-pass-30d"
-	defaultPass90ExternalID  = "hvault-pass-90d"
-	defaultPass180ExternalID = "hvault-pass-180d"
-	defaultPass365ExternalID = "hvault-pass-365d"
+	"github.com/hvault/hvault/internal/polar"
 )
 
 type passPlan struct {
-	Key        string
-	Days       int
-	PriceUSD   int
-	ExternalID string
+	Key      string
+	Days     int
+	PriceUSD int
 }
 
 var passPlans = map[string]passPlan{
-	"30d":  {Key: "30d", Days: 30, PriceUSD: 15, ExternalID: defaultPass30ExternalID},
-	"90d":  {Key: "90d", Days: 90, PriceUSD: 40, ExternalID: defaultPass90ExternalID},
-	"180d": {Key: "180d", Days: 180, PriceUSD: 75, ExternalID: defaultPass180ExternalID},
-	"365d": {Key: "365d", Days: 365, PriceUSD: 145, ExternalID: defaultPass365ExternalID},
+	"30d":  {Key: "30d", Days: 30, PriceUSD: 15},
+	"90d":  {Key: "90d", Days: 90, PriceUSD: 40},
+	"180d": {Key: "180d", Days: 180, PriceUSD: 75},
+	"365d": {Key: "365d", Days: 365, PriceUSD: 145},
 }
 
 func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
@@ -38,8 +30,8 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/auth/web/login", http.StatusFound)
 		return
 	}
-	if s.creemClient == nil {
-		renderErrorHTML(w, http.StatusServiceUnavailable, "Billing is not configured on this server (missing CREEM_API_KEY).")
+	if s.polarClient == nil {
+		renderErrorHTML(w, http.StatusServiceUnavailable, "Billing is not configured on this server (missing POLAR_ACCESS_TOKEN).")
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -54,9 +46,17 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req := creem.CheckoutRequestInput{
-		CustomerEmail: user.Email,
-		SuccessURL:    normalizeCheckoutBaseURL(s.resolvePublicURL(r)) + "/member?checkout=success",
+	prodID := s.productIDForPlan(plan.Key)
+	if prodID == "" {
+		renderErrorHTML(w, http.StatusServiceUnavailable, "This pass plan is not configured yet on this server (missing Polar product ID).")
+		return
+	}
+
+	req := polar.CheckoutRequestInput{
+		ProductID:          prodID,
+		CustomerEmail:      user.Email,
+		ExternalCustomerID: user.ID,
+		SuccessURL:         normalizeCheckoutBaseURL(s.resolvePublicURL(r)) + "/member?checkout=success",
 		Metadata: map[string]string{
 			"referenceId": user.ID,
 			"plan":        plan.Key,
@@ -64,18 +64,12 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
-	if prodID := s.productIDOverride(plan.Key); prodID != "" {
-		req.ProductID = prodID
-	} else {
-		req.ProductExternalID = plan.ExternalID
-	}
-
-	checkout, err := s.creemClient.CreateCheckout(r.Context(), req)
+	checkout, err := s.polarClient.CreateCheckout(r.Context(), req)
 	if err != nil {
-		renderErrorHTML(w, http.StatusBadGateway, "Could not start Creem checkout session: "+err.Error())
+		renderErrorHTML(w, http.StatusBadGateway, "Could not start Polar checkout session: "+err.Error())
 		return
 	}
-	http.Redirect(w, r, checkout.CheckoutURL, http.StatusSeeOther)
+	http.Redirect(w, r, checkout.URL, http.StatusSeeOther)
 }
 
 func normalizeCheckoutBaseURL(raw string) string {
@@ -94,16 +88,16 @@ func normalizeCheckoutBaseURL(raw string) string {
 	return strings.TrimRight(u.String(), "/")
 }
 
-func (s *Server) productIDOverride(planKey string) string {
+func (s *Server) productIDForPlan(planKey string) string {
 	switch planKey {
 	case "30d":
-		return s.creemPass30ProductID
+		return s.polarPass30ProductID
 	case "90d":
-		return s.creemPass90ProductID
+		return s.polarPass90ProductID
 	case "180d":
-		return s.creemPass180ProductID
+		return s.polarPass180ProductID
 	case "365d":
-		return s.creemPass365ProductID
+		return s.polarPass365ProductID
 	default:
 		return ""
 	}
@@ -115,40 +109,46 @@ func (s *Server) handleMemberBillingPortal(w http.ResponseWriter, r *http.Reques
 		http.Redirect(w, r, "/auth/web/login", http.StatusFound)
 		return
 	}
-	if s.creemClient == nil {
+	if s.polarClient == nil {
 		renderErrorHTML(w, http.StatusServiceUnavailable, "Billing is not configured on this server.")
 		return
 	}
-	if user.CreemCustomerID == "" {
-		renderErrorHTML(w, http.StatusBadRequest, "No Creem billing profile is linked to this account yet.")
+	if user.BillingCustomerID == "" {
+		renderErrorHTML(w, http.StatusBadRequest, "No Polar billing profile is linked to this account yet.")
 		return
 	}
 
-	portal, err := s.creemClient.CreateBillingPortal(r.Context(), user.CreemCustomerID, "")
+	portal, err := s.polarClient.CreateCustomerPortal(r.Context(), user.BillingCustomerID, user.ID)
 	if err != nil {
-		renderErrorHTML(w, http.StatusBadGateway, "Could not open Creem billing portal.")
+		renderErrorHTML(w, http.StatusBadGateway, "Could not open Polar customer portal.")
 		return
 	}
-	http.Redirect(w, r, portal.CustomerPortalLink, http.StatusSeeOther)
+	http.Redirect(w, r, portal.CustomerPortalURL, http.StatusSeeOther)
 }
 
-type creemWebhookEvent struct {
-	ID        string          `json:"id"`
-	EventType string          `json:"eventType"`
-	Object    json.RawMessage `json:"object"`
+type polarWebhookEvent struct {
+	Type string          `json:"type"`
+	Data json.RawMessage `json:"data"`
 }
 
-type creemWebhookObject struct {
-	ID       string          `json:"id"`
-	Object   string          `json:"object"`
-	Metadata map[string]any  `json:"metadata"`
-	Customer json.RawMessage `json:"customer"`
-	Product  json.RawMessage `json:"product"`
+type polarOrderData struct {
+	ID         string         `json:"id"`
+	CustomerID string         `json:"customer_id"`
+	ProductID  string         `json:"product_id"`
+	Metadata   map[string]any `json:"metadata"`
+	Customer   *struct {
+		ID         string `json:"id"`
+		ExternalID string `json:"external_id"`
+	} `json:"customer"`
+	Product *struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"product"`
 }
 
-func (s *Server) handleCreemWebhook(w http.ResponseWriter, r *http.Request) {
-	if s.creemWebhookSecret == "" {
-		writeError(w, http.StatusServiceUnavailable, "creem webhook secret not configured")
+func (s *Server) handlePolarWebhook(w http.ResponseWriter, r *http.Request) {
+	if s.polarWebhookSecret == "" {
+		writeError(w, http.StatusServiceUnavailable, "polar webhook secret not configured")
 		return
 	}
 
@@ -159,34 +159,46 @@ func (s *Server) handleCreemWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sig := r.Header.Get("creem-signature")
-	if !creem.VerifyWebhookSignature(rawBody, sig, s.creemWebhookSecret) {
-		writeError(w, http.StatusUnauthorized, "invalid creem-signature")
+	whID := r.Header.Get("webhook-id")
+	whTS := r.Header.Get("webhook-timestamp")
+	whSig := r.Header.Get("webhook-signature")
+	now := s.now()
+	if !polar.VerifyWebhookSignature(rawBody, whID, whTS, whSig, s.polarWebhookSecret, now) {
+		writeError(w, http.StatusUnauthorized, "invalid polar webhook signature")
 		return
 	}
 
-	var evt creemWebhookEvent
+	var evt polarWebhookEvent
 	if err := json.Unmarshal(rawBody, &evt); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid webhook JSON")
 		return
 	}
 
-	var obj creemWebhookObject
-	if len(evt.Object) > 0 {
-		_ = json.Unmarshal(evt.Object, &obj)
+	var order polarOrderData
+	if len(evt.Data) > 0 {
+		_ = json.Unmarshal(evt.Data, &order)
 	}
 
-	refID := stringFromMetadata(obj.Metadata, "referenceId")
-	customerID := extractEntityID(obj.Customer)
-	days := s.resolvePassDays(obj.Metadata, obj.Product)
+	refID := stringFromMetadata(order.Metadata, "referenceId")
+	if refID == "" && order.Customer != nil {
+		refID = strings.TrimSpace(order.Customer.ExternalID)
+	}
+	customerID := strings.TrimSpace(order.CustomerID)
+	if customerID == "" && order.Customer != nil {
+		customerID = strings.TrimSpace(order.Customer.ID)
+	}
+	eventID := strings.TrimSpace(whID)
+	if eventID == "" {
+		eventID = strings.TrimSpace(order.ID)
+	}
+	days := s.resolvePassDays(order)
 
-	now := s.now()
-	switch evt.EventType {
-	case "checkout.completed":
+	switch evt.Type {
+	case "order.paid":
 		if refID != "" && days > 0 {
-			_, _, _ = s.store.ExtendUserPass(r.Context(), evt.ID, refID, days, customerID, now)
+			_, _, _ = s.store.ExtendUserPass(r.Context(), eventID, refID, days, customerID, now)
 		}
-	case "refund.created":
+	case "order.refunded":
 		if refID != "" {
 			_ = s.store.RevokeUserPass(r.Context(), refID, now)
 		}
@@ -195,44 +207,41 @@ func (s *Server) handleCreemWebhook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"received": true})
 }
 
-func (s *Server) resolvePassDays(meta map[string]any, productRaw json.RawMessage) int {
-	if dStr := stringFromMetadata(meta, "days"); dStr != "" {
+func (s *Server) resolvePassDays(order polarOrderData) int {
+	if dStr := stringFromMetadata(order.Metadata, "days"); dStr != "" {
 		if d, err := strconv.Atoi(dStr); err == nil && d > 0 {
 			return d
 		}
 	}
-	if planKey := strings.ToLower(stringFromMetadata(meta, "plan")); planKey != "" {
+	if planKey := strings.ToLower(stringFromMetadata(order.Metadata, "plan")); planKey != "" {
 		if p, ok := passPlans[planKey]; ok {
 			return p.Days
 		}
 	}
-	if len(productRaw) == 0 {
-		return 0
-	}
-	var prod struct {
-		ID         string `json:"id"`
-		ExternalID string `json:"external_id"`
-		Name       string `json:"name"`
-	}
-	if err := json.Unmarshal(productRaw, &prod); err != nil {
-		return 0
+	prodID := strings.TrimSpace(order.ProductID)
+	prodName := ""
+	if order.Product != nil {
+		if prodID == "" {
+			prodID = strings.TrimSpace(order.Product.ID)
+		}
+		prodName = order.Product.Name
 	}
 	switch {
-	case prod.ExternalID == defaultPass365ExternalID || (s.creemPass365ProductID != "" && prod.ID == s.creemPass365ProductID):
+	case s.polarPass365ProductID != "" && prodID == s.polarPass365ProductID:
 		return 365
-	case prod.ExternalID == defaultPass180ExternalID || (s.creemPass180ProductID != "" && prod.ID == s.creemPass180ProductID):
+	case s.polarPass180ProductID != "" && prodID == s.polarPass180ProductID:
 		return 180
-	case prod.ExternalID == defaultPass90ExternalID || (s.creemPass90ProductID != "" && prod.ID == s.creemPass90ProductID):
+	case s.polarPass90ProductID != "" && prodID == s.polarPass90ProductID:
 		return 90
-	case prod.ExternalID == defaultPass30ExternalID || (s.creemPass30ProductID != "" && prod.ID == s.creemPass30ProductID):
+	case s.polarPass30ProductID != "" && prodID == s.polarPass30ProductID:
 		return 30
-	case strings.Contains(prod.Name, "365"):
+	case strings.Contains(prodName, "365"):
 		return 365
-	case strings.Contains(prod.Name, "180"):
+	case strings.Contains(prodName, "180"):
 		return 180
-	case strings.Contains(prod.Name, "90"):
+	case strings.Contains(prodName, "90"):
 		return 90
-	case strings.Contains(prod.Name, "30"):
+	case strings.Contains(prodName, "30"):
 		return 30
 	default:
 		return 0
@@ -249,24 +258,6 @@ func stringFromMetadata(meta map[string]any, key string) string {
 	}
 	if s, ok := v.(string); ok {
 		return strings.TrimSpace(s)
-	}
-	return ""
-}
-
-// extractEntityID handles Creem webhook fields that may be either a string ID ("cust_...") or an object ({"id": "cust_..."}).
-func extractEntityID(raw json.RawMessage) string {
-	if len(raw) == 0 {
-		return ""
-	}
-	var asStr string
-	if err := json.Unmarshal(raw, &asStr); err == nil {
-		return strings.TrimSpace(asStr)
-	}
-	var asObj struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(raw, &asObj); err == nil {
-		return strings.TrimSpace(asObj.ID)
 	}
 	return ""
 }

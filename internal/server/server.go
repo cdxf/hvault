@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hvault/hvault/internal/creem"
 	"github.com/hvault/hvault/internal/handoff"
+	"github.com/hvault/hvault/internal/polar"
 	"github.com/hvault/hvault/internal/store"
 )
 
@@ -43,13 +43,13 @@ type Options struct {
 	GoogleAuthURL      string
 	GoogleTokenURL     string
 	GoogleUserInfoURL  string
-	CreemAPIKey           string
-	CreemWebhookSecret    string
-	CreemAPIBase          string // optional override (auto-detected from key prefix)
-	CreemPass30ProductID  string // optional product_id override (default external_id: hvault-pass-30d)
-	CreemPass90ProductID  string // optional product_id override (default external_id: hvault-pass-90d)
-	CreemPass180ProductID string // optional product_id override (default external_id: hvault-pass-180d)
-	CreemPass365ProductID string // optional product_id override (default external_id: hvault-pass-365d)
+	PolarAccessToken      string
+	PolarWebhookSecret    string
+	PolarAPIBase          string // optional override (default: https://api.polar.sh)
+	PolarPass30ProductID  string
+	PolarPass90ProductID  string
+	PolarPass180ProductID string
+	PolarPass365ProductID string
 	BinDir                string // optional directory containing prebuilt hvault-<os>-<arch> binaries
 	HTTPClient            *http.Client
 }
@@ -66,12 +66,12 @@ type Server struct {
 	googleAuthURL         string
 	googleTokenURL        string
 	googleUserInfoURL     string
-	creemClient           *creem.Client
-	creemWebhookSecret    string
-	creemPass30ProductID  string
-	creemPass90ProductID  string
-	creemPass180ProductID string
-	creemPass365ProductID string
+	polarClient           *polar.Client
+	polarWebhookSecret    string
+	polarPass30ProductID  string
+	polarPass90ProductID  string
+	polarPass180ProductID string
+	polarPass365ProductID string
 	binDir                string
 	buildMu               sync.Mutex
 	httpClient            *http.Client
@@ -116,33 +116,33 @@ func NewWithOptions(st store.Store, opts Options) *Server {
 		}
 	}
 
-	var creemCli *creem.Client
-	if strings.TrimSpace(opts.CreemAPIKey) != "" {
-		creemCli = creem.New(opts.CreemAPIKey, opts.CreemAPIBase)
-		creemCli.HTTPClient = httpCli
+	var polarCli *polar.Client
+	if strings.TrimSpace(opts.PolarAccessToken) != "" {
+		polarCli = polar.New(opts.PolarAccessToken, opts.PolarAPIBase)
+		polarCli.HTTPClient = httpCli
 	}
 
 	s := &Server{
-		store:              st,
-		tokens:             tokCopy,
-		publicURL:          strings.TrimRight(strings.TrimSpace(opts.PublicURL), "/"),
-		sessionSecret:      secret,
-		googleClientID:     strings.TrimSpace(opts.GoogleClientID),
-		googleClientSec:    strings.TrimSpace(opts.GoogleClientSecret),
-		devAuth:            opts.DevAuth,
-		googleAuthURL:      googleAuthURL,
-		googleTokenURL:     googleTokenURL,
-		googleUserInfoURL:  googleUserInfoURL,
-		creemClient:           creemCli,
-		creemWebhookSecret:    strings.TrimSpace(opts.CreemWebhookSecret),
-		creemPass30ProductID:  strings.TrimSpace(opts.CreemPass30ProductID),
-		creemPass90ProductID:  strings.TrimSpace(opts.CreemPass90ProductID),
-		creemPass180ProductID: strings.TrimSpace(opts.CreemPass180ProductID),
-		creemPass365ProductID: strings.TrimSpace(opts.CreemPass365ProductID),
+		store:                 st,
+		tokens:                tokCopy,
+		publicURL:             strings.TrimRight(strings.TrimSpace(opts.PublicURL), "/"),
+		sessionSecret:         secret,
+		googleClientID:        strings.TrimSpace(opts.GoogleClientID),
+		googleClientSec:       strings.TrimSpace(opts.GoogleClientSecret),
+		devAuth:               opts.DevAuth,
+		googleAuthURL:         googleAuthURL,
+		googleTokenURL:        googleTokenURL,
+		googleUserInfoURL:     googleUserInfoURL,
+		polarClient:           polarCli,
+		polarWebhookSecret:    strings.TrimSpace(opts.PolarWebhookSecret),
+		polarPass30ProductID:  strings.TrimSpace(opts.PolarPass30ProductID),
+		polarPass90ProductID:  strings.TrimSpace(opts.PolarPass90ProductID),
+		polarPass180ProductID: strings.TrimSpace(opts.PolarPass180ProductID),
+		polarPass365ProductID: strings.TrimSpace(opts.PolarPass365ProductID),
 		binDir:                strings.TrimSpace(opts.BinDir),
 		httpClient:            httpCli,
-		now:                func() time.Time { return time.Now().UTC() },
-		mux:                http.NewServeMux(),
+		now:                   func() time.Time { return time.Now().UTC() },
+		mux:                   http.NewServeMux(),
 	}
 	s.registerRoutes()
 	return s
@@ -168,7 +168,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("POST /member/tokens", s.handleMemberCreateToken)
 	s.mux.HandleFunc("POST /member/checkout", s.handleMemberCheckout)
 	s.mux.HandleFunc("POST /member/billing-portal", s.handleMemberBillingPortal)
-	s.mux.HandleFunc("POST /v1/webhooks/creem", s.handleCreemWebhook)
+	s.mux.HandleFunc("POST /v1/webhooks/polar", s.handlePolarWebhook)
 	s.mux.HandleFunc("GET /auth/web/login", s.handleWebLoginStart)
 	s.mux.HandleFunc("POST /auth/logout", s.handleWebLogout)
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)

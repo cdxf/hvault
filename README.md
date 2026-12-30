@@ -31,24 +31,20 @@ HVAULT_PUBLIC_URL="https://hvault.top" \
 ./hvaultd --addr :8080 --db hvault.db
 ```
 
-**Local development mode (simulated Google sign-in + Creem test billing):**
+**Local development mode (simulated Google sign-in + Polar sandbox billing):**
 
 ```sh
 # Linux / macOS
-CREEM_API_KEY="creem_test_..." \
-CREEM_WEBHOOK_SECRET="whsec_..." \
+POLAR_ACCESS_TOKEN="polar_oat_..." \
+POLAR_WEBHOOK_SECRET="polar_whs_..." \
+POLAR_API_BASE="https://sandbox-api.polar.sh" \
 ./hvaultd --addr :8080 --db hvault.db --dev-auth
 
 # PowerShell
-$env:CREEM_API_KEY="creem_test_..."
-$env:CREEM_WEBHOOK_SECRET="whsec_..."
+$env:POLAR_ACCESS_TOKEN="polar_oat_..."
+$env:POLAR_WEBHOOK_SECRET="polar_whs_..."
+$env:POLAR_API_BASE="https://sandbox-api.polar.sh"
 .\hvaultd.exe --addr :8080 --db hvault.db --dev-auth
-```
-
-To forward Creem test webhooks locally during development (prints `CREEM_WEBHOOK_SECRET` on startup):
-
-```sh
-creem listen --forward-to http://localhost:8080/v1/webhooks/creem
 ```
 
 *(Static workspace tokens via `HVAULT_TOKEN` / `HVAULT_TOKENS="tok1:alice,tok2:bob"` also remain supported for CI/bots.)*

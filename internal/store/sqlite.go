@@ -828,7 +828,7 @@ func (s *SQLiteStore) UpsertGoogleUser(ctx context.Context, userID, googleSub, e
 		 FROM users WHERE google_sub = ?`,
 		googleSub,
 	).Scan(&existing.ID, &existing.GoogleSub, &existing.Email, &existing.Name, &existing.AvatarURL,
-		&existing.MembershipTier, &existing.MembershipStatus, &expiresStr, &existing.CreemCustomerID, &existing.CreemSubscriptionID, &createdStr, &updatedStr)
+		&existing.MembershipTier, &existing.MembershipStatus, &expiresStr, &existing.BillingCustomerID, &existing.CreemSubscriptionID, &createdStr, &updatedStr)
 
 	if err == nil {
 		// Existing user: update profile fields.
@@ -887,7 +887,7 @@ func (s *SQLiteStore) GetUserByID(ctx context.Context, userID string) (User, err
 		 FROM users WHERE id = ?`,
 		userID,
 	).Scan(&u.ID, &u.GoogleSub, &u.Email, &u.Name, &u.AvatarURL,
-		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.CreemCustomerID, &u.CreemSubscriptionID, &createdStr, &updatedStr)
+		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.BillingCustomerID, &u.CreemSubscriptionID, &createdStr, &updatedStr)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrUserNotFound
 	}
@@ -1007,7 +1007,7 @@ func (s *SQLiteStore) LookupUserByTokenHash(ctx context.Context, tokenHash strin
 		 WHERE t.token_hash = ?`,
 		tokenHash,
 	).Scan(&u.ID, &u.GoogleSub, &u.Email, &u.Name, &u.AvatarURL,
-		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.CreemCustomerID, &u.CreemSubscriptionID, &createdStr, &updatedStr)
+		&u.MembershipTier, &u.MembershipStatus, &expiresStr, &u.BillingCustomerID, &u.CreemSubscriptionID, &createdStr, &updatedStr)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrTokenNotFound
 	}

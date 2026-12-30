@@ -25,12 +25,13 @@ func main() {
 	defaultSessionSecret := os.Getenv("HVAULT_SESSION_SECRET")
 	defaultGoogleID := os.Getenv("GOOGLE_CLIENT_ID")
 	defaultGoogleSecret := os.Getenv("GOOGLE_CLIENT_SECRET")
-	defaultCreemAPIKey := os.Getenv("CREEM_API_KEY")
-	defaultCreemWebhookSecret := os.Getenv("CREEM_WEBHOOK_SECRET")
-	defaultCreemPass30ID := os.Getenv("CREEM_PASS_30D_PRODUCT_ID")
-	defaultCreemPass90ID := os.Getenv("CREEM_PASS_90D_PRODUCT_ID")
-	defaultCreemPass180ID := os.Getenv("CREEM_PASS_180D_PRODUCT_ID")
-	defaultCreemPass365ID := os.Getenv("CREEM_PASS_365D_PRODUCT_ID")
+	defaultPolarAccessToken := os.Getenv("POLAR_ACCESS_TOKEN")
+	defaultPolarWebhookSecret := os.Getenv("POLAR_WEBHOOK_SECRET")
+	defaultPolarAPIBase := os.Getenv("POLAR_API_BASE")
+	defaultPolarPass30ID := os.Getenv("POLAR_PASS_30D_PRODUCT_ID")
+	defaultPolarPass90ID := os.Getenv("POLAR_PASS_90D_PRODUCT_ID")
+	defaultPolarPass180ID := os.Getenv("POLAR_PASS_180D_PRODUCT_ID")
+	defaultPolarPass365ID := os.Getenv("POLAR_PASS_365D_PRODUCT_ID")
 	defaultBinDir := os.Getenv("HVAULT_BIN_DIR")
 	defaultRetentionInterval := envDurationOrDefault("HVAULT_RETENTION_INTERVAL", time.Hour)
 	defaultDevAuth := strings.EqualFold(os.Getenv("HVAULT_DEV_AUTH"), "true") || os.Getenv("HVAULT_DEV_AUTH") == "1"
@@ -46,12 +47,13 @@ func main() {
 	sessionSecret := flag.String("session-secret", defaultSessionSecret, "HMAC secret for web session cookies (env: HVAULT_SESSION_SECRET)")
 	googleClientID := flag.String("google-client-id", defaultGoogleID, "Google OAuth Client ID (env: GOOGLE_CLIENT_ID)")
 	googleClientSecret := flag.String("google-client-secret", defaultGoogleSecret, "Google OAuth Client Secret (env: GOOGLE_CLIENT_SECRET)")
-	creemAPIKey := flag.String("creem-api-key", defaultCreemAPIKey, "Creem API key for membership billing (env: CREEM_API_KEY)")
-	creemWebhookSecret := flag.String("creem-webhook-secret", defaultCreemWebhookSecret, "Creem webhook signing secret (env: CREEM_WEBHOOK_SECRET)")
-	creemPass30ID := flag.String("creem-pass-30d-id", defaultCreemPass30ID, "Optional Creem 30-day pass product ID override (env: CREEM_PASS_30D_PRODUCT_ID)")
-	creemPass90ID := flag.String("creem-pass-90d-id", defaultCreemPass90ID, "Optional Creem 90-day pass product ID override (env: CREEM_PASS_90D_PRODUCT_ID)")
-	creemPass180ID := flag.String("creem-pass-180d-id", defaultCreemPass180ID, "Optional Creem 180-day pass product ID override (env: CREEM_PASS_180D_PRODUCT_ID)")
-	creemPass365ID := flag.String("creem-pass-365d-id", defaultCreemPass365ID, "Optional Creem 365-day pass product ID override (env: CREEM_PASS_365D_PRODUCT_ID)")
+	polarAccessToken := flag.String("polar-access-token", defaultPolarAccessToken, "Polar.sh API access token for membership billing (env: POLAR_ACCESS_TOKEN)")
+	polarWebhookSecret := flag.String("polar-webhook-secret", defaultPolarWebhookSecret, "Polar.sh webhook signing secret (env: POLAR_WEBHOOK_SECRET)")
+	polarAPIBase := flag.String("polar-api-base", defaultPolarAPIBase, "Optional Polar.sh API base URL override (env: POLAR_API_BASE)")
+	polarPass30ID := flag.String("polar-pass-30d-id", defaultPolarPass30ID, "Polar.sh 30-day pass product ID (env: POLAR_PASS_30D_PRODUCT_ID)")
+	polarPass90ID := flag.String("polar-pass-90d-id", defaultPolarPass90ID, "Polar.sh 90-day pass product ID (env: POLAR_PASS_90D_PRODUCT_ID)")
+	polarPass180ID := flag.String("polar-pass-180d-id", defaultPolarPass180ID, "Polar.sh 180-day pass product ID (env: POLAR_PASS_180D_PRODUCT_ID)")
+	polarPass365ID := flag.String("polar-pass-365d-id", defaultPolarPass365ID, "Polar.sh 365-day pass product ID (env: POLAR_PASS_365D_PRODUCT_ID)")
 	binDir := flag.String("bin-dir", defaultBinDir, "Optional directory with prebuilt hvault-<os>-<arch> binaries (env: HVAULT_BIN_DIR)")
 	retentionInterval := flag.Duration("retention-interval", defaultRetentionInterval, "How often to purge expired projects/files (env: HVAULT_RETENTION_INTERVAL, 0 disables)")
 	devAuth := flag.Bool("dev-auth", defaultDevAuth, "Enable local dev sign-in form without Google OAuth credentials (env: HVAULT_DEV_AUTH)")
@@ -85,12 +87,13 @@ func main() {
 		SessionSecret:         *sessionSecret,
 		GoogleClientID:        *googleClientID,
 		GoogleClientSecret:    *googleClientSecret,
-		CreemAPIKey:           *creemAPIKey,
-		CreemWebhookSecret:    *creemWebhookSecret,
-		CreemPass30ProductID:  *creemPass30ID,
-		CreemPass90ProductID:  *creemPass90ID,
-		CreemPass180ProductID: *creemPass180ID,
-		CreemPass365ProductID: *creemPass365ID,
+		PolarAccessToken:      *polarAccessToken,
+		PolarWebhookSecret:    *polarWebhookSecret,
+		PolarAPIBase:          *polarAPIBase,
+		PolarPass30ProductID:  *polarPass30ID,
+		PolarPass90ProductID:  *polarPass90ID,
+		PolarPass180ProductID: *polarPass180ID,
+		PolarPass365ProductID: *polarPass365ID,
 		BinDir:                *binDir,
 		DevAuth:               *devAuth,
 	})

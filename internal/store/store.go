@@ -90,8 +90,8 @@ type User struct {
 	MembershipTier      string     `json:"membership_tier"`
 	MembershipStatus    string     `json:"membership_status"`
 	MembershipExpiresAt *time.Time `json:"membership_expires_at,omitempty"`
-	CreemCustomerID     string     `json:"creem_customer_id,omitempty"`
-	CreemSubscriptionID string     `json:"creem_subscription_id,omitempty"`
+	BillingCustomerID   string     `json:"billing_customer_id,omitempty"`
+	CreemSubscriptionID string     `json:"-"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
 }

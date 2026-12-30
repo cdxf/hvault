@@ -40,7 +40,7 @@
     {{if .CheckoutSuccess}}
       <div class="bg-white rounded-2xl border-2 border-zinc-900 shadow-[6px_6px_0px_0px_#18181b] p-4 mb-6 flex items-center gap-3">
         <span class="bg-emerald-50 border border-emerald-300 text-emerald-800 font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full">Paid</span>
-        <strong class="text-sm font-bold text-zinc-900">Payment received! Your one-time pass is being activated via Creem.</strong>
+        <strong class="text-sm font-bold text-zinc-900">Payment received! Your one-time pass is being activated via Polar.</strong>
       </div>
     {{end}}
 
@@ -94,7 +94,7 @@
               <input type="hidden" name="plan" value="365d">
               <button type="submit" class="bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 shadow-[2px_2px_0px_0px_#18181b] hover:bg-amber-50 active:translate-y-0.5 active:shadow-none transition-all cursor-pointer">365 Days — $145</button>
             </form>
-            {{if .User.CreemCustomerID}}
+            {{if .User.BillingCustomerID}}
               <form method="POST" action="/member/billing-portal" hx-boost="false" class="m-0">
                 <button type="submit" class="bg-white text-zinc-900 font-semibold text-xs px-3.5 py-2 rounded-xl border-2 border-zinc-900 hover:bg-amber-50 transition-all cursor-pointer">Receipts &amp; Billing</button>
               </form>

@@ -94,7 +94,7 @@ Saved snapshot v2 (agent: claude-code, 2026-12-30T08:12:04Z)`,
 - Last Agent: claude-code
 
 ## Goal
-Migrate Stripe checkout flow to one-time Creem passes without breaking existing webhooks.
+Migrate billing flow to one-time Polar.sh passes without breaking existing webhooks.
 
 ## Remaining
 - [ ] Add retry backoff for transient 502 responses`,
@@ -576,7 +576,7 @@ func (s *Server) renderMemberPage(w http.ResponseWriter, r *http.Request, newTok
 		StorageLimitText: store.FormatBytes(storageLimit),
 		RetentionText:    retentionText,
 		NewToken:         newToken,
-		BillingEnabled:   s.creemClient != nil,
+		BillingEnabled:   s.polarClient != nil,
 		CheckoutSuccess:  r.URL.Query().Get("checkout") == "success",
 	}
 

@@ -5,13 +5,14 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/hex"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -20,37 +21,38 @@ import (
 	"github.com/hvault/hvault/internal/store"
 )
 
-func signCreemWebhook(payload []byte, secret string) string {
+func signPolarWebhook(payload []byte, webhookID, timestamp, secret string) string {
+	signed := webhookID + "." + timestamp + "." + string(payload)
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write(payload)
-	return hex.EncodeToString(mac.Sum(nil))
+	mac.Write([]byte(signed))
+	return "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func TestCreemOneTimePassesCheckoutAndWebhooks(t *testing.T) {
+func TestPolarOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 	var capturedCheckout map[string]any
-	mockCreem := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("x-api-key") != "creem_test_unit" {
+	mockPolar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer polar_oat_test_unit" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/v1/checkouts":
+		case "/v1/checkouts/":
 			_ = json.NewDecoder(r.Body).Decode(&capturedCheckout)
 			_ = json.NewEncoder(w).Encode(map[string]string{
-				"id":           "chk_test_123",
-				"checkout_url": "https://creem.io/test/checkout/chk_test_123",
-				"status":       "pending",
+				"id":     "chk_polar_123",
+				"url":    "https://buy.polar.sh/polar_cl_test_123",
+				"status": "open",
 			})
-		case "/v1/customers/billing":
+		case "/v1/customer-sessions/":
 			_ = json.NewEncoder(w).Encode(map[string]string{
-				"customer_portal_link": "https://creem.io/test/portal/cust_123",
+				"customer_portal_url": "https://polar.sh/hvault/portal/session_123",
 			})
 		default:
 			http.NotFound(w, r)
 		}
 	}))
-	defer mockCreem.Close()
+	defer mockPolar.Close()
 
 	st, err := store.OpenSQLite(":memory:")
 	if err != nil {
@@ -58,13 +60,17 @@ func TestCreemOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 	}
 	defer st.Close()
 
-	const webhookSecret = "whsec_test_secret"
+	const webhookSecret = "polar_whs_test_secret_value"
 	srv := server.NewWithOptions(st, server.Options{
-		SessionSecret:      "test-session-secret",
-		DevAuth:            true,
-		CreemAPIKey:        "creem_test_unit",
-		CreemAPIBase:       mockCreem.URL,
-		CreemWebhookSecret: webhookSecret,
+		SessionSecret:         "test-session-secret",
+		DevAuth:               true,
+		PolarAccessToken:      "polar_oat_test_unit",
+		PolarAPIBase:          mockPolar.URL,
+		PolarWebhookSecret:    webhookSecret,
+		PolarPass30ProductID:  "prod_polar_30d",
+		PolarPass90ProductID:  "prod_polar_90d",
+		PolarPass180ProductID: "prod_polar_180d",
+		PolarPass365ProductID: "prod_polar_365d",
 	})
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
@@ -89,7 +95,7 @@ func TestCreemOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 	}
 	postResp.Body.Close()
 
-	// 2. Click "30 Days — $15" -> redirects to Creem checkout URL with hvault-pass-30d & referenceId.
+	// 2. Click "30 Days — $15" -> redirects to Polar checkout URL with prod_polar_30d & referenceId.
 	noRedirectBrowser := &http.Client{
 		Jar: jar,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -101,14 +107,15 @@ func TestCreemOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 		t.Fatalf("POST /member/checkout: %v", err)
 	}
 	chkResp.Body.Close()
-	if chkResp.StatusCode != http.StatusSeeOther || chkResp.Header.Get("Location") != "https://creem.io/test/checkout/chk_test_123" {
+	if chkResp.StatusCode != http.StatusSeeOther || chkResp.Header.Get("Location") != "https://buy.polar.sh/polar_cl_test_123" {
 		t.Fatalf("unexpected checkout redirect: %d %q", chkResp.StatusCode, chkResp.Header.Get("Location"))
 	}
-	if capturedCheckout["product_external_id"] != "hvault-pass-30d" {
-		t.Fatalf("product_external_id = %v, want hvault-pass-30d", capturedCheckout["product_external_id"])
+	products, _ := capturedCheckout["products"].([]any)
+	if len(products) != 1 || products[0] != "prod_polar_30d" {
+		t.Fatalf("products = %v, want [prod_polar_30d]", products)
 	}
 	if successURL, _ := capturedCheckout["success_url"].(string); !strings.HasPrefix(successURL, "http://localhost:") {
-		t.Fatalf("success_url = %q, expected localhost host for Creem URL validation", successURL)
+		t.Fatalf("success_url = %q, expected localhost host", successURL)
 	}
 	meta, _ := capturedCheckout["metadata"].(map[string]any)
 	userID, _ := meta["referenceId"].(string)
@@ -117,8 +124,10 @@ func TestCreemOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 	}
 
 	// 3. Invalid webhook signature is rejected (401).
-	badReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/webhooks/creem", strings.NewReader(`{}`))
-	badReq.Header.Set("creem-signature", "deadbeef")
+	badReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/webhooks/polar", strings.NewReader(`{}`))
+	badReq.Header.Set("webhook-id", "msg_bad")
+	badReq.Header.Set("webhook-timestamp", strconv.FormatInt(time.Now().UTC().Unix(), 10))
+	badReq.Header.Set("webhook-signature", "v1,deadbeef")
 	badResp, err := http.DefaultClient.Do(badReq)
 	if err != nil {
 		t.Fatalf("bad webhook req: %v", err)
@@ -128,11 +137,14 @@ func TestCreemOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 		t.Fatalf("expected 401 for bad signature, got %d", badResp.StatusCode)
 	}
 
-	sendWebhook := func(payload []byte) {
+	sendWebhook := func(msgID string, payload []byte) {
 		t.Helper()
-		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/webhooks/creem", bytes.NewReader(payload))
+		tsHeader := strconv.FormatInt(time.Now().UTC().Unix(), 10)
+		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/webhooks/polar", bytes.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("creem-signature", signCreemWebhook(payload, webhookSecret))
+		req.Header.Set("webhook-id", msgID)
+		req.Header.Set("webhook-timestamp", tsHeader)
+		req.Header.Set("webhook-signature", signPolarWebhook(payload, msgID, tsHeader, webhookSecret))
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatalf("webhook request: %v", err)
@@ -143,30 +155,29 @@ func TestCreemOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 		}
 	}
 
-	// 4. checkout.completed for 30d pass activates pro membership for 30 days.
+	// 4. order.paid for 30d pass activates pro membership for 30 days.
 	evt30, _ := json.Marshal(map[string]any{
-		"id":        "evt_30d_1",
-		"eventType": "checkout.completed",
-		"object": map[string]any{
-			"id":       "chk_test_123",
-			"object":   "checkout",
-			"customer": map[string]any{"id": "cust_test_42"},
-			"metadata": map[string]any{"referenceId": userID, "plan": "30d", "days": "30"},
+		"type": "order.paid",
+		"data": map[string]any{
+			"id":          "ord_30d_1",
+			"customer_id": "cust_polar_42",
+			"product_id":  "prod_polar_30d",
+			"metadata":    map[string]any{"referenceId": userID, "plan": "30d", "days": "30"},
 		},
 	})
-	sendWebhook(evt30)
+	sendWebhook("wh_msg_30d_1", evt30)
 
 	u1, err := st.GetUserByID(context.Background(), userID)
 	if err != nil {
 		t.Fatalf("GetUserByID: %v", err)
 	}
-	if !u1.IsPassActive(time.Now().UTC()) || u1.CreemCustomerID != "cust_test_42" || u1.MembershipExpiresAt == nil {
+	if !u1.IsPassActive(time.Now().UTC()) || u1.BillingCustomerID != "cust_polar_42" || u1.MembershipExpiresAt == nil {
 		t.Fatalf("expected active 30d pass, got %+v", u1)
 	}
 	firstExpiry := *u1.MembershipExpiresAt
 
-	// 5. Duplicate delivery of evt_30d_1 is idempotent (expiry does NOT change).
-	sendWebhook(evt30)
+	// 5. Duplicate delivery of wh_msg_30d_1 is idempotent (expiry does NOT change).
+	sendWebhook("wh_msg_30d_1", evt30)
 	uDup, _ := st.GetUserByID(context.Background(), userID)
 	if uDup.MembershipExpiresAt == nil || !uDup.MembershipExpiresAt.Equal(firstExpiry) {
 		t.Fatalf("duplicate webhook modified expiry: got %v, want %v", uDup.MembershipExpiresAt, firstExpiry)
@@ -174,16 +185,15 @@ func TestCreemOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 
 	// 6. Buying a 90d pass stacks +90 days onto the existing expiry.
 	evt90, _ := json.Marshal(map[string]any{
-		"id":        "evt_90d_2",
-		"eventType": "checkout.completed",
-		"object": map[string]any{
-			"id":       "chk_test_456",
-			"object":   "checkout",
-			"customer": "cust_test_42",
-			"metadata": map[string]any{"referenceId": userID, "plan": "90d", "days": "90"},
+		"type": "order.paid",
+		"data": map[string]any{
+			"id":          "ord_90d_2",
+			"customer_id": "cust_polar_42",
+			"product_id":  "prod_polar_90d",
+			"metadata":    map[string]any{"referenceId": userID, "plan": "90d", "days": "90"},
 		},
 	})
-	sendWebhook(evt90)
+	sendWebhook("wh_msg_90d_2", evt90)
 
 	u2, _ := st.GetUserByID(context.Background(), userID)
 	wantStacked := firstExpiry.Add(90 * 24 * time.Hour)
@@ -200,25 +210,21 @@ func TestCreemOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 	if chk365Resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("expected 303 redirect for 365d checkout, got %d", chk365Resp.StatusCode)
 	}
-	if capturedCheckout["product_external_id"] != "hvault-pass-365d" {
-		t.Fatalf("product_external_id = %v, want hvault-pass-365d", capturedCheckout["product_external_id"])
-	}
-	meta365, _ := capturedCheckout["metadata"].(map[string]any)
-	if meta365["days"] != "365" || meta365["plan"] != "365d" {
-		t.Fatalf("unexpected 365d checkout metadata: %+v", meta365)
+	prods365, _ := capturedCheckout["products"].([]any)
+	if len(prods365) != 1 || prods365[0] != "prod_polar_365d" {
+		t.Fatalf("products = %v, want [prod_polar_365d]", prods365)
 	}
 
 	evt365, _ := json.Marshal(map[string]any{
-		"id":        "evt_365d_3",
-		"eventType": "checkout.completed",
-		"object": map[string]any{
-			"id":       "chk_test_789",
-			"object":   "checkout",
-			"customer": "cust_test_42",
-			"metadata": map[string]any{"referenceId": userID, "plan": "365d", "days": "365"},
+		"type": "order.paid",
+		"data": map[string]any{
+			"id":          "ord_365d_3",
+			"customer_id": "cust_polar_42",
+			"product_id":  "prod_polar_365d",
+			"metadata":    map[string]any{"referenceId": userID, "plan": "365d", "days": "365"},
 		},
 	})
-	sendWebhook(evt365)
+	sendWebhook("wh_msg_365d_3", evt365)
 
 	u3, _ := st.GetUserByID(context.Background(), userID)
 	wantStacked365 := wantStacked.Add(365 * 24 * time.Hour)
@@ -237,26 +243,25 @@ func TestCreemOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 		t.Fatalf("member page missing active pass / 365d / 10 GB info")
 	}
 
-	// 8. Member billing portal redirects to Creem portal link.
+	// 8. Member billing portal redirects to Polar customer portal link.
 	portalResp, err := noRedirectBrowser.Post(ts.URL+"/member/billing-portal", "application/x-www-form-urlencoded", nil)
 	if err != nil {
 		t.Fatalf("POST /member/billing-portal: %v", err)
 	}
 	portalResp.Body.Close()
-	if portalResp.StatusCode != http.StatusSeeOther || portalResp.Header.Get("Location") != "https://creem.io/test/portal/cust_123" {
+	if portalResp.StatusCode != http.StatusSeeOther || portalResp.Header.Get("Location") != "https://polar.sh/hvault/portal/session_123" {
 		t.Fatalf("unexpected portal redirect: %d %q", portalResp.StatusCode, portalResp.Header.Get("Location"))
 	}
 
-	// 9. refund.created revokes pass back to free.
+	// 9. order.refunded revokes pass back to free.
 	evtRefund, _ := json.Marshal(map[string]any{
-		"id":        "evt_refund_3",
-		"eventType": "refund.created",
-		"object": map[string]any{
-			"id":       "ref_1",
+		"type": "order.refunded",
+		"data": map[string]any{
+			"id":       "ord_365d_3",
 			"metadata": map[string]any{"referenceId": userID},
 		},
 	})
-	sendWebhook(evtRefund)
+	sendWebhook("wh_msg_refund_4", evtRefund)
 
 	uAfter, _ := st.GetUserByID(context.Background(), userID)
 	if uAfter.EffectiveTier(time.Now().UTC()) != store.TierFree || uAfter.MembershipExpiresAt != nil {
