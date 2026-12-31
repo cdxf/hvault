@@ -35,6 +35,11 @@ const (
 	SyncStatusPending   = "pending"
 	SyncStatusDelivered = "delivered"
 	SyncStatusFailed    = "failed"
+
+	VisitorSourceNative   = "native"
+	VisitorSourceGoServer = "go_server"
+	VisitorTierNormal     = "normal"
+	VisitorTierPremium    = "premium"
 )
 
 // Membership tiers supported by hvault.
@@ -196,9 +201,21 @@ type ProjectFile struct {
 
 // PurgeResult summarizes what was removed during a retention cleanup pass.
 type PurgeResult struct {
-	DeletedProjects int
-	DeletedFiles    int
-	FreedBytes      int64
+	DeletedProjects   int
+	DeletedFiles      int
+	DeletedVisitorIPs int
+	FreedBytes        int64
+}
+
+// PartnerVisitorIP tracks a normalized client IP associated with a partner visitor (e.g. go_server).
+type PartnerVisitorIP struct {
+	IP             string     `json:"ip"`
+	Partner        string     `json:"partner"`
+	Tier           string     `json:"tier"` // normal | premium
+	ExternalUserID string     `json:"external_user_id,omitempty"`
+	PremiumUntil   *time.Time `json:"premium_until,omitempty"`
+	ExpiresAt      time.Time  `json:"expires_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 // ExternalUserLink maps an hvault user to an account on a partner service (e.g. go_server).
@@ -292,6 +309,12 @@ type Store interface {
 	MarkPartnerSyncRetry(ctx context.Context, eventID, lastErr string, nextRetryAt time.Time, failed bool, now time.Time) error
 	ListPartnerSyncEvents(ctx context.Context, status string, limit int) ([]PartnerSyncEvent, error)
 	ResetPartnerSyncEventForRetry(ctx context.Context, eventID string, now time.Time) (PartnerSyncEvent, error)
+
+	UpsertPartnerVisitorIPs(ctx context.Context, entries []PartnerVisitorIP, now time.Time) (int, error)
+	GetPartnerVisitorIP(ctx context.Context, ip string, now time.Time) (PartnerVisitorIP, bool, error)
+	ListPartnerVisitorIPsByUser(ctx context.Context, partner, externalUserID string, now time.Time, includeExpired bool) ([]PartnerVisitorIP, error)
+	UpgradePartnerVisitorIPsToPremium(ctx context.Context, partner, externalUserID string, premiumUntil, expiresAt, now time.Time) error
+	PurgeExpiredPartnerVisitorIPs(ctx context.Context, now time.Time) (int64, error)
 
 	CreateAuthSession(ctx context.Context, id, pollSecret string, expiresAt, now time.Time) (AuthSession, error)
 	GetAuthSession(ctx context.Context, id string) (AuthSession, error)

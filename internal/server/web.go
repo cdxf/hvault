@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -298,6 +299,17 @@ func (s *Server) handlePolarEmbedJS(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleLandingPage(w http.ResponseWriter, r *http.Request) {
+	// Resolve visitor attribution (cookie/IP) and prevent Cloudflare edge caching of personalized HTML.
+	visitor := s.resolveVisitor(w, r)
+	r = r.WithContext(context.WithValue(r.Context(), visitorInfoKey, visitor))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Add("Vary", "Cookie")
+
+	if visitor.IsFromPartner() {
+		s.servePartnerSitePage(w, "partner_site/index.html")
+		return
+	}
+
 	publicURL := s.resolvePublicURL(r)
 	user, signedIn := s.currentWebUser(r)
 
@@ -345,6 +357,14 @@ func (s *Server) handlePricingPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTermsPage(w http.ResponseWriter, r *http.Request) {
+	visitor := s.resolveVisitor(w, r)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Add("Vary", "Cookie")
+	if visitor.IsFromPartner() {
+		s.servePartnerSitePage(w, "partner_site/terms/index.html")
+		return
+	}
+
 	user, signedIn := s.currentWebUser(r)
 
 	data := struct {
@@ -362,6 +382,14 @@ func (s *Server) handleTermsPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePrivacyPage(w http.ResponseWriter, r *http.Request) {
+	visitor := s.resolveVisitor(w, r)
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Add("Vary", "Cookie")
+	if visitor.IsFromPartner() {
+		s.servePartnerSitePage(w, "partner_site/privacy/index.html")
+		return
+	}
+
 	user, signedIn := s.currentWebUser(r)
 
 	data := struct {

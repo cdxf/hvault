@@ -652,6 +652,19 @@ func (s *Server) handleExternalPayPage(w http.ResponseWriter, r *http.Request) {
 		}
 		s.setCheckoutSessionCookie(w, r, user.ID, sess.Token)
 
+		// Stage 1 visitor tracking: plant hv_src cookie + record client IP for /pay visitors.
+		now := s.now()
+		visitorTier := store.VisitorTierNormal
+		var premUntil *time.Time
+		if user.IsPassActive(now) {
+			visitorTier = store.VisitorTierPremium
+			premUntil = user.MembershipExpiresAt
+		}
+		s.setVisitorCookie(w, r, sess.Partner, visitorTier, sess.ExternalUserID, premUntil)
+		if clientIP := extractClientIP(r); clientIP != "" {
+			s.recordPartnerVisitorIP(r.Context(), clientIP, sess.Partner, visitorTier, sess.ExternalUserID, premUntil, now)
+		}
+
 		if selectedPlan == "" {
 			selectedPlan = sess.PlanKey
 		}

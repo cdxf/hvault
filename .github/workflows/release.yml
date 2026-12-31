@@ -10,8 +10,8 @@ permissions:
   packages: write
 
 jobs:
-  release:
-    name: Build & Publish Release
+  test:
+    name: Run Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -26,18 +26,40 @@ jobs:
       - name: Run tests
         run: go test -race -count=1 ./...
 
+  release:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
       - name: Cross-compile hvault & hvaultd
         run: |
           mkdir -p dist
           VERSION="${GITHUB_REF_NAME}"
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
-            os="${target%/*}"
-            arch="${target#*/}"
-            ext=""
-            if [ "$os" = "windows" ]; then ext=".exe"; fi
-            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w -X github.com/hvault/hvault/internal/version.Version=${VERSION}" -o "dist/hvault-${os}-${arch}${ext}" ./cmd/hvault
-            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w -X github.com/hvault/hvault/internal/version.Version=${VERSION}" -o "dist/hvaultd-${os}-${arch}${ext}" ./cmd/hvaultd
-          done
+          printf '%s\n' \
+            linux/amd64 \
+            linux/arm64 \
+            darwin/amd64 \
+            darwin/arm64 \
+            windows/amd64 \
+            windows/arm64 \
+          | xargs -P 4 -I{} bash -ec '
+              target="$1"
+              os="${target%/*}"
+              arch="${target#*/}"
+              ext=""
+              if [ "$os" = "windows" ]; then ext=".exe"; fi
+              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w -X github.com/hvault/hvault/internal/version.Version='"${VERSION}"'" -o "dist/hvault-${os}-${arch}${ext}" ./cmd/hvault
+              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w -X github.com/hvault/hvault/internal/version.Version='"${VERSION}"'" -o "dist/hvaultd-${os}-${arch}${ext}" ./cmd/hvaultd
+            ' _ {}
           (cd dist && sha256sum * > checksums.txt)
 
       - name: Create GitHub Release
@@ -49,13 +71,15 @@ jobs:
   docker-release:
     name: Publish Tagged Docker Image
     runs-on: ubuntu-latest
-    needs: release
+    needs: test
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -81,7 +105,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/arm64,linux/amd64
           push: true
           build-args: |
             HVAULT_VERSION=${{ github.ref_name }}

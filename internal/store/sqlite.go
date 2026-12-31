@@ -144,12 +144,24 @@ CREATE TABLE IF NOT EXISTS partner_sync_events (
 	updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS partner_visitor_ips (
+	ip TEXT PRIMARY KEY,
+	partner TEXT NOT NULL,
+	tier TEXT NOT NULL DEFAULT 'normal',
+	external_user_id TEXT NOT NULL DEFAULT '',
+	premium_until TEXT NOT NULL DEFAULT '',
+	expires_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_projects_owner_updated ON projects(owner_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_snapshots_project_version ON snapshots(project_id, version);
 CREATE INDEX IF NOT EXISTS idx_project_files_project ON project_files(project_id, path);
 CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash);
 CREATE INDEX IF NOT EXISTS idx_external_links_hvault_user ON external_user_links(hvault_user_id);
 CREATE INDEX IF NOT EXISTS idx_partner_sync_due ON partner_sync_events(status, next_retry_at);
+CREATE INDEX IF NOT EXISTS idx_partner_visitor_ips_user ON partner_visitor_ips(partner, external_user_id);
+CREATE INDEX IF NOT EXISTS idx_partner_visitor_ips_expires ON partner_visitor_ips(expires_at);
 `
 
 // SQLiteStore implements Store backed by a pure-Go SQLite database and blob storage.
@@ -863,6 +875,10 @@ func (s *SQLiteStore) PurgeExpiredData(ctx context.Context, now time.Time) (Purg
 		res.DeletedProjects++
 		res.DeletedFiles += len(keys)
 		res.FreedBytes += fileBytes + snapBytes
+	}
+
+	if deletedIPs, err := s.PurgeExpiredPartnerVisitorIPs(ctx, nowUTC); err == nil {
+		res.DeletedVisitorIPs = int(deletedIPs)
 	}
 
 	return res, nil

@@ -637,3 +637,230 @@ func scanPartnerSyncEvents(rows *sql.Rows) ([]PartnerSyncEvent, error) {
 	}
 	return out, rows.Err()
 }
+
+// UpsertPartnerVisitorIPs upserts a batch of tracked partner visitor IPs.
+// It never downgrades an active premium IP row to normal or shortens its expires_at.
+func (s *SQLiteStore) UpsertPartnerVisitorIPs(ctx context.Context, entries []PartnerVisitorIP, now time.Time) (int, error) {
+	if len(entries) == 0 {
+		return 0, nil
+	}
+	nowUTC := now.UTC()
+	ts := nowUTC.Format(time.RFC3339Nano)
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin visitor ip upsert tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	upserted := 0
+	for _, entry := range entries {
+		ip := strings.TrimSpace(entry.IP)
+		if ip == "" {
+			continue
+		}
+		partner := strings.ToLower(strings.TrimSpace(entry.Partner))
+		if partner == "" {
+			partner = DefaultPartnerGoServer
+		}
+		tier := strings.ToLower(strings.TrimSpace(entry.Tier))
+		if tier != VisitorTierPremium {
+			tier = VisitorTierNormal
+		}
+		extUserID := strings.TrimSpace(entry.ExternalUserID)
+		expUTC := entry.ExpiresAt.UTC()
+		if !expUTC.After(nowUTC) {
+			continue
+		}
+		var premUntil *time.Time
+		if entry.PremiumUntil != nil && !entry.PremiumUntil.IsZero() {
+			t := entry.PremiumUntil.UTC()
+			premUntil = &t
+		}
+
+		// Merge with any existing active row so normal sightings never downgrade active premium rows.
+		var cur PartnerVisitorIP
+		var curPremStr, curExpStr, curUpdStr string
+		err := tx.QueryRowContext(ctx,
+			`SELECT ip, partner, tier, external_user_id, premium_until, expires_at, updated_at
+			 FROM partner_visitor_ips WHERE ip = ?`,
+			ip,
+		).Scan(&cur.IP, &cur.Partner, &cur.Tier, &cur.ExternalUserID, &curPremStr, &curExpStr, &curUpdStr)
+		if err == nil {
+			cur.PremiumUntil = parseOptionalTime(curPremStr)
+			cur.ExpiresAt, _ = time.Parse(time.RFC3339Nano, curExpStr)
+			if cur.ExpiresAt.After(nowUTC) {
+				curActivePremium := cur.Tier == VisitorTierPremium && (cur.PremiumUntil == nil || nowUTC.Before(cur.PremiumUntil.UTC()))
+				if curActivePremium && tier != VisitorTierPremium {
+					tier = VisitorTierPremium
+					premUntil = cur.PremiumUntil
+					if cur.ExternalUserID != "" {
+						extUserID = cur.ExternalUserID
+					}
+					if cur.Partner != "" {
+						partner = cur.Partner
+					}
+				} else {
+					if extUserID == "" && cur.ExternalUserID != "" {
+						extUserID = cur.ExternalUserID
+					}
+					if tier == VisitorTierPremium && cur.PremiumUntil != nil {
+						if premUntil == nil || cur.PremiumUntil.After(*premUntil) {
+							t := cur.PremiumUntil.UTC()
+							premUntil = &t
+						}
+					}
+				}
+				if cur.ExpiresAt.After(expUTC) {
+					expUTC = cur.ExpiresAt.UTC()
+				}
+			}
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return upserted, fmt.Errorf("lookup visitor ip %s: %w", ip, err)
+		}
+
+		premStr := ""
+		if premUntil != nil {
+			premStr = premUntil.UTC().Format(time.RFC3339Nano)
+		}
+		expStr := expUTC.Format(time.RFC3339Nano)
+
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO partner_visitor_ips (ip, partner, tier, external_user_id, premium_until, expires_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)
+			 ON CONFLICT(ip) DO UPDATE SET
+			   partner = excluded.partner,
+			   tier = excluded.tier,
+			   external_user_id = excluded.external_user_id,
+			   premium_until = excluded.premium_until,
+			   expires_at = excluded.expires_at,
+			   updated_at = excluded.updated_at`,
+			ip, partner, tier, extUserID, premStr, expStr, ts,
+		); err != nil {
+			return upserted, fmt.Errorf("upsert visitor ip %s: %w", ip, err)
+		}
+		upserted++
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit visitor ip upsert: %w", err)
+	}
+	return upserted, nil
+}
+
+// GetPartnerVisitorIP returns an active (non-expired) tracked visitor record for ip.
+func (s *SQLiteStore) GetPartnerVisitorIP(ctx context.Context, ip string, now time.Time) (PartnerVisitorIP, bool, error) {
+	ip = strings.TrimSpace(ip)
+	if ip == "" {
+		return PartnerVisitorIP{}, false, nil
+	}
+	var v PartnerVisitorIP
+	var premStr, expStr, updStr string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT ip, partner, tier, external_user_id, premium_until, expires_at, updated_at
+		 FROM partner_visitor_ips WHERE ip = ?`,
+		ip,
+	).Scan(&v.IP, &v.Partner, &v.Tier, &v.ExternalUserID, &premStr, &expStr, &updStr)
+	if errors.Is(err, sql.ErrNoRows) {
+		return PartnerVisitorIP{}, false, nil
+	}
+	if err != nil {
+		return PartnerVisitorIP{}, false, fmt.Errorf("get partner visitor ip: %w", err)
+	}
+	v.PremiumUntil = parseOptionalTime(premStr)
+	v.ExpiresAt, _ = time.Parse(time.RFC3339Nano, expStr)
+	v.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updStr)
+	if !v.ExpiresAt.After(now.UTC()) {
+		return PartnerVisitorIP{}, false, nil
+	}
+	return v, true, nil
+}
+
+// ListPartnerVisitorIPsByUser returns tracked IPs associated with (partner, externalUserID),
+// ordered by most recently updated first.
+func (s *SQLiteStore) ListPartnerVisitorIPsByUser(ctx context.Context, partner, externalUserID string, now time.Time, includeExpired bool) ([]PartnerVisitorIP, error) {
+	partner = strings.ToLower(strings.TrimSpace(partner))
+	if partner == "" {
+		partner = DefaultPartnerGoServer
+	}
+	externalUserID = strings.TrimSpace(externalUserID)
+	if externalUserID == "" {
+		return []PartnerVisitorIP{}, nil
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT ip, partner, tier, external_user_id, premium_until, expires_at, updated_at
+		 FROM partner_visitor_ips
+		 WHERE partner = ? AND external_user_id = ?
+		 ORDER BY updated_at DESC`,
+		partner, externalUserID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list partner visitor ips by user: %w", err)
+	}
+	defer rows.Close()
+
+	nowUTC := now.UTC()
+	out := make([]PartnerVisitorIP, 0)
+	for rows.Next() {
+		var v PartnerVisitorIP
+		var premStr, expStr, updStr string
+		if err := rows.Scan(&v.IP, &v.Partner, &v.Tier, &v.ExternalUserID, &premStr, &expStr, &updStr); err != nil {
+			return nil, fmt.Errorf("scan partner visitor ip: %w", err)
+		}
+		v.PremiumUntil = parseOptionalTime(premStr)
+		v.ExpiresAt, _ = time.Parse(time.RFC3339Nano, expStr)
+		v.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updStr)
+		if !includeExpired && !v.ExpiresAt.After(nowUTC) {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// UpgradePartnerVisitorIPsToPremium upgrades all existing tracked IPs for (partner, externalUserID)
+// to premium tier and extends their expires_at and premium_until.
+func (s *SQLiteStore) UpgradePartnerVisitorIPsToPremium(ctx context.Context, partner, externalUserID string, premiumUntil, expiresAt, now time.Time) error {
+	partner = strings.ToLower(strings.TrimSpace(partner))
+	if partner == "" {
+		partner = DefaultPartnerGoServer
+	}
+	externalUserID = strings.TrimSpace(externalUserID)
+	if externalUserID == "" {
+		return nil
+	}
+	premStr := ""
+	if !premiumUntil.IsZero() {
+		premStr = premiumUntil.UTC().Format(time.RFC3339Nano)
+	}
+	expStr := expiresAt.UTC().Format(time.RFC3339Nano)
+	ts := now.UTC().Format(time.RFC3339Nano)
+
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE partner_visitor_ips
+		 SET tier = ?,
+		     premium_until = CASE WHEN ? != '' AND (premium_until = '' OR ? > premium_until) THEN ? ELSE premium_until END,
+		     expires_at = CASE WHEN ? > expires_at THEN ? ELSE expires_at END,
+		     updated_at = ?
+		 WHERE partner = ? AND external_user_id = ?`,
+		VisitorTierPremium, premStr, premStr, premStr, expStr, expStr, ts, partner, externalUserID,
+	)
+	if err != nil {
+		return fmt.Errorf("upgrade partner visitor ips: %w", err)
+	}
+	return nil
+}
+
+// PurgeExpiredPartnerVisitorIPs deletes rows whose expires_at is at or before now.
+func (s *SQLiteStore) PurgeExpiredPartnerVisitorIPs(ctx context.Context, now time.Time) (int64, error) {
+	cutoff := now.UTC().Format(time.RFC3339Nano)
+	res, err := s.db.ExecContext(ctx,
+		`DELETE FROM partner_visitor_ips WHERE expires_at <= ?`,
+		cutoff,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("purge expired partner visitor ips: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}

@@ -502,9 +502,10 @@ func (s *Server) handlePolarWebhook(w http.ResponseWriter, r *http.Request) {
 	switch evt.Type {
 	case "order.paid":
 		if refID != "" && days > 0 {
-			_, applied, err := s.store.ExtendUserPass(r.Context(), eventID, refID, days, customerID, now)
+			expiresAt, applied, err := s.store.ExtendUserPass(r.Context(), eventID, refID, days, customerID, now)
 			if err == nil && applied {
 				s.enqueuePartnerSyncForUser(r.Context(), eventID, refID, store.SyncActionActivate, planKey, days, strings.TrimSpace(order.ID), now)
+				s.upgradePartnerVisitorsForUser(r.Context(), refID, expiresAt, now)
 			}
 		}
 	case "order.refunded":

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terms of Service — hvault.top</title>
+  <meta name="description" content="Terms of Service for hvault.top Enterprise Media Solutions & Storage Infrastructure." />
+  <meta name="theme-color" content="#09090B" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#09090B',
+            slatecard: '#121215',
+            hairline: '#27272A',
+            crisp: '#FAFAFA',
+            silver: '#A1A1AA',
+            electric: '#22D3EE',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="stylesheet" href="/assets/styles.css" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Crect width='32' height='32' rx='8' fill='%2309090B'/%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='6.5' stroke='%2327272A'/%3E%3Cpath d='M9 11.5L16 7.5L23 11.5V20.5L16 24.5L9 20.5V11.5Z' stroke='%2322D3EE' stroke-width='1.75'/%3E%3Crect x='13.25' y='13.25' width='5.5' height='5.5' rx='1' fill='%2322D3EE'/%3E%3C/svg%3E" />
+</head>
+<body class="bg-[#09090B] text-[#FAFAFA] antialiased min-h-screen flex flex-col">
+
+  <!-- Sticky Navigation Bar -->
+  <header class="sticky top-0 z-50 glass-nav">
+    <div class="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+      <a href="/" class="flex items-center gap-2.5 group shrink-0" aria-label="hvault home">
+        <svg class="w-7 h-7 transition-transform duration-200 group-hover:scale-105" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect x="1" y="1" width="30" height="30" rx="8" fill="#121215" stroke="#27272A" stroke-width="1.25" />
+          <path d="M9.5 11.75L16 8L22.5 11.75V20.25L16 24L9.5 20.25V11.75Z" stroke="#FAFAFA" stroke-width="1.5" stroke-linejoin="round" />
+          <rect x="13.5" y="13.5" width="5" height="5" rx="1" fill="#22D3EE" />
+        </svg>
+        <span class="text-[15px] font-semibold tracking-tight text-[#FAFAFA]">hvault</span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-8 text-sm text-[#A1A1AA]" aria-label="Primary navigation">
+        <a href="/#solutions" class="hover:text-[#FAFAFA] transition-colors">Solutions</a>
+        <a href="/#migration" class="hover:text-[#FAFAFA] transition-colors">Migration</a>
+        <a href="/#contact" class="hover:text-[#FAFAFA] transition-colors">Contact</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <a href="mailto:bussiness@hvault.top?subject=Enterprise%20Media%20Vault%20Inquiry" class="hidden sm:inline-flex items-center justify-center h-9 px-4 rounded-lg text-sm font-medium btn-accent">
+          Contact Us
+        </a>
+        <button id="mobile-menu-btn" type="button" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#27272A] bg-[#121215] text-[#FAFAFA]" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-menu">
+          <svg id="menu-icon-open" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+          <svg id="menu-icon-close" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-menu" class="hidden md:hidden border-t border-[#27272A] bg-[#09090B]/95 backdrop-blur-xl">
+      <div class="px-5 py-4 flex flex-col gap-3">
+        <a href="/#solutions" class="py-2 text-sm text-[#A1A1AA] hover:text-[#FAFAFA]">Solutions</a>
+        <a href="/#migration" class="py-2 text-sm text-[#A1A1AA] hover:text-[#FAFAFA]">Migration</a>
+        <a href="/#contact" class="py-2 text-sm text-[#A1A1AA] hover:text-[#FAFAFA]">Contact</a>
+        <a href="mailto:bussiness@hvault.top?subject=Enterprise%20Media%20Vault%20Inquiry" class="mt-1 inline-flex items-center justify-center h-10 px-4 rounded-lg text-sm font-medium btn-accent">
+          Contact Us
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 py-14 sm:py-20">
+    <div class="max-w-3xl mx-auto px-5 sm:px-8">
+      <!-- Back link -->
+      <a href="/" class="inline-flex items-center gap-2 text-sm text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors mb-8">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 12H5M11 18l-6-6 6-6" />
+        </svg>
+        Back to Home
+      </a>
+
+      <!-- Header -->
+      <header class="mb-10 pb-8 border-b border-[#27272A]">
+        <p class="font-mono text-xs uppercase tracking-[0.14em] text-[#22D3EE] mb-3">Legal Documentation</p>
+        <h1 class="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#FAFAFA]">Terms of Service</h1>
+        <p class="mt-3 font-mono text-xs text-[#A1A1AA]">Last updated: December 2026</p>
+      </header>
+
+      <!-- Content -->
+      <article class="legal-content">
+        <h2>1. Acceptance of Terms</h2>
+        <p>
+          By accessing <strong>hvault.top</strong> or utilizing enterprise media storage, archive, migration, or client delivery services provided by hvault, you agree to be bound by these Terms of Service on behalf of yourself and the organization you represent. If you do not agree to these terms, do not access or use our services.
+        </p>
+
+        <h2>2. Custom Service Agreements &amp; SLAs</h2>
+        <p>
+          hvault provides bespoke, enterprise-grade storage and delivery infrastructure rather than standardized self-serve plans. All operational parameters—including storage allocation, hot/cold tiering rules, migration timelines, uptime commitments, service-level agreements (SLAs), and commercial terms—are governed exclusively by individual B2B quotes, statements of work, or master service agreements executed between hvault and the client.
+        </p>
+        <p>
+          In the event of a conflict between these Terms of Service and an executed enterprise contract, the terms of the executed enterprise contract shall take precedence with respect to the conflicting provisions.
+        </p>
+
+        <h2>3. Acceptable Use Policy</h2>
+        <p>Clients and their authorized end users agree to use hvault infrastructure solely for lawful business and creative production purposes. The following activities are strictly prohibited:</p>
+        <ul>
+          <li>Storing, distributing, or transmitting any illegal, harmful, or exploitative content.</li>
+          <li>Uploading, hosting, or propagating malware, ransomware, trojans, viruses, or any malicious code designed to compromise networks or systems.</li>
+          <li>Infringing upon the copyright, trademark, trade secret, or other intellectual property rights of any third party without proper authorization.</li>
+          <li>Attempting to bypass authentication, probe infrastructure boundaries, disrupt service availability, or perform unauthorized security testing against hvault systems.</li>
+        </ul>
+
+        <h2>4. Account Responsibilities &amp; Access Credentials</h2>
+        <p>
+          Clients are responsible for maintaining the confidentiality of all administrative accounts, API tokens, custom portal passwords, and expiring share links issued within their environment. You agree to notify hvault immediately at <a href="mailto:bussiness@hvault.top">bussiness@hvault.top</a> upon suspecting any unauthorized access, credential compromise, or security incident affecting your vault.
+        </p>
+
+        <h2>5. Limitation of Liability &amp; Service Termination</h2>
+        <p>
+          To the fullest extent permitted by applicable law, hvault shall not be liable for any indirect, incidental, special, consequential, or punitive damages, or for loss of profits, revenue, or goodwill arising out of or related to your use of the services, except as expressly stated in an executed enterprise agreement.
+        </p>
+        <p>
+          We reserve the right to suspend or terminate access to a provisioned environment if a client materially breaches these Terms, violates our Acceptable Use Policy, or presents an active security or legal risk to our infrastructure or third parties. Where lawful and practical, we will provide notice and an opportunity to remediate prior to permanent termination.
+        </p>
+
+        <h2>6. Legal Inquiries</h2>
+        <p>
+          For questions concerning these Terms of Service, custom enterprise agreements, or compliance documentation, please reach out directly to:
+        </p>
+        <div class="mt-4 p-5 rounded-xl border border-[#27272A] bg-[#121215]">
+          <p class="!mb-1 text-xs font-mono uppercase tracking-wider text-[#A1A1AA]">Legal Contact</p>
+          <a href="mailto:bussiness@hvault.top?subject=Legal%20Inquiry%20-%20hvault.top" class="font-mono text-sm font-medium">bussiness@hvault.top</a>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="border-t border-[#27272A]/80 bg-[#09090B]">
+    <div class="max-w-6xl mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#A1A1AA]">
+      <p class="text-center sm:text-left">&copy; 2026 hvault.top — Enterprise Media Solutions.</p>
+      <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+        <a href="/privacy" class="hover:text-[#FAFAFA] transition-colors">Privacy Policy</a>
+        <a href="/terms" class="text-[#FAFAFA] transition-colors">Terms of Service</a>
+        <a href="/dmca" class="hover:text-[#FAFAFA] transition-colors">DMCA</a>
+        <a href="mailto:bussiness@hvault.top" class="font-mono text-[#A1A1AA] hover:text-[#22D3EE] transition-colors">bussiness@hvault.top</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js"></script>
+</body>
+</html>

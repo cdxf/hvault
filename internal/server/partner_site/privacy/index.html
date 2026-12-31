@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — hvault.top</title>
+  <meta name="description" content="Privacy Policy for hvault.top Enterprise Media Solutions & Storage Infrastructure." />
+  <meta name="theme-color" content="#09090B" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#09090B',
+            slatecard: '#121215',
+            hairline: '#27272A',
+            crisp: '#FAFAFA',
+            silver: '#A1A1AA',
+            electric: '#22D3EE',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="stylesheet" href="/assets/styles.css" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none'%3E%3Crect width='32' height='32' rx='8' fill='%2309090B'/%3E%3Crect x='1.5' y='1.5' width='29' height='29' rx='6.5' stroke='%2327272A'/%3E%3Cpath d='M9 11.5L16 7.5L23 11.5V20.5L16 24.5L9 20.5V11.5Z' stroke='%2322D3EE' stroke-width='1.75'/%3E%3Crect x='13.25' y='13.25' width='5.5' height='5.5' rx='1' fill='%2322D3EE'/%3E%3C/svg%3E" />
+</head>
+<body class="bg-[#09090B] text-[#FAFAFA] antialiased min-h-screen flex flex-col">
+
+  <!-- Sticky Navigation Bar -->
+  <header class="sticky top-0 z-50 glass-nav">
+    <div class="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+      <a href="/" class="flex items-center gap-2.5 group shrink-0" aria-label="hvault home">
+        <svg class="w-7 h-7 transition-transform duration-200 group-hover:scale-105" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect x="1" y="1" width="30" height="30" rx="8" fill="#121215" stroke="#27272A" stroke-width="1.25" />
+          <path d="M9.5 11.75L16 8L22.5 11.75V20.25L16 24L9.5 20.25V11.75Z" stroke="#FAFAFA" stroke-width="1.5" stroke-linejoin="round" />
+          <rect x="13.5" y="13.5" width="5" height="5" rx="1" fill="#22D3EE" />
+        </svg>
+        <span class="text-[15px] font-semibold tracking-tight text-[#FAFAFA]">hvault</span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-8 text-sm text-[#A1A1AA]" aria-label="Primary navigation">
+        <a href="/#solutions" class="hover:text-[#FAFAFA] transition-colors">Solutions</a>
+        <a href="/#migration" class="hover:text-[#FAFAFA] transition-colors">Migration</a>
+        <a href="/#contact" class="hover:text-[#FAFAFA] transition-colors">Contact</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <a href="mailto:bussiness@hvault.top?subject=Enterprise%20Media%20Vault%20Inquiry" class="hidden sm:inline-flex items-center justify-center h-9 px-4 rounded-lg text-sm font-medium btn-accent">
+          Contact Us
+        </a>
+        <button id="mobile-menu-btn" type="button" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#27272A] bg-[#121215] text-[#FAFAFA]" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="mobile-menu">
+          <svg id="menu-icon-open" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+          <svg id="menu-icon-close" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-menu" class="hidden md:hidden border-t border-[#27272A] bg-[#09090B]/95 backdrop-blur-xl">
+      <div class="px-5 py-4 flex flex-col gap-3">
+        <a href="/#solutions" class="py-2 text-sm text-[#A1A1AA] hover:text-[#FAFAFA]">Solutions</a>
+        <a href="/#migration" class="py-2 text-sm text-[#A1A1AA] hover:text-[#FAFAFA]">Migration</a>
+        <a href="/#contact" class="py-2 text-sm text-[#A1A1AA] hover:text-[#FAFAFA]">Contact</a>
+        <a href="mailto:bussiness@hvault.top?subject=Enterprise%20Media%20Vault%20Inquiry" class="mt-1 inline-flex items-center justify-center h-10 px-4 rounded-lg text-sm font-medium btn-accent">
+          Contact Us
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 py-14 sm:py-20">
+    <div class="max-w-3xl mx-auto px-5 sm:px-8">
+      <!-- Back link -->
+      <a href="/" class="inline-flex items-center gap-2 text-sm text-[#A1A1AA] hover:text-[#FAFAFA] transition-colors mb-8">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 12H5M11 18l-6-6 6-6" />
+        </svg>
+        Back to Home
+      </a>
+
+      <!-- Header -->
+      <header class="mb-10 pb-8 border-b border-[#27272A]">
+        <p class="font-mono text-xs uppercase tracking-[0.14em] text-[#22D3EE] mb-3">Legal Documentation</p>
+        <h1 class="text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-[#FAFAFA]">Privacy Policy</h1>
+        <p class="mt-3 font-mono text-xs text-[#A1A1AA]">Last updated: December 2026</p>
+      </header>
+
+      <!-- Content -->
+      <article class="legal-content">
+        <p>
+          <strong>hvault.top</strong> (&ldquo;hvault,&rdquo; &ldquo;we,&rdquo; &ldquo;our,&rdquo; or &ldquo;us&rdquo;) provides enterprise media storage, custom client delivery portals, and archive infrastructure for production studios, post-houses, creative agencies, and broadcasters. This Privacy Policy explains how we collect, use, protect, and retain information when you visit our website or engage our enterprise services.
+        </p>
+
+        <h2>1. Information We Collect</h2>
+        <p>We limit data collection strictly to what is necessary to provision, secure, and support enterprise media environments:</p>
+        <ul>
+          <li><strong>Business Contact Details:</strong> Name, organization name, business email address, and project scope details provided directly when contacting us at <a href="mailto:bussiness@hvault.top">bussiness@hvault.top</a> or executing a custom service agreement.</li>
+          <li><strong>Technical Access Logs:</strong> IP addresses, timestamps, user-agent strings, request paths, authentication events, and transfer diagnostics generated when administrators or authorized clients access provisioned vaults and portals.</li>
+          <li><strong>Encrypted Media Metadata:</strong> Operational metadata such as object identifiers, file sizes, checksums (e.g., SHA-256), storage tier tags (hot/cold), and folder structure required to deliver, verify, and archive media reliably.</li>
+        </ul>
+
+        <h2>2. How Enterprise Data Is Used</h2>
+        <p>Information processed by hvault is used exclusively for legitimate operational and contractual purposes:</p>
+        <ul>
+          <li>Provisioning, configuring, and scaling dedicated storage environments and custom-domain client portals.</li>
+          <li>Managing authenticated portal access, password-protected shares, and expiring download links.</li>
+          <li>Executing white-glove physical drive or direct fiber ingest, integrity verification, and automated hot-to-cold archiving workflows.</li>
+          <li>Monitoring infrastructure health, preventing abuse or unauthorized access, complying with legal obligations, and providing direct engineering support.</li>
+        </ul>
+
+        <h2>3. Data Ownership &amp; Retention</h2>
+        <p>
+          <strong>Clients retain 100% ownership of all uploaded media, assets, and project data.</strong> hvault claims no intellectual property rights over client content and never accesses, views, or repurposes client media except as explicitly authorized for technical support or required by law.
+        </p>
+        <p>
+          <strong>Zero Selling of Data:</strong> We do not sell, rent, broker, or trade client data or business contact information to third parties, advertisers, or data brokers under any circumstances.
+        </p>
+        <p>
+          Enterprise media and operational logs are retained solely for the duration defined in your active B2B service agreement and applicable legal requirements. Upon termination of an agreement, client data is returned or securely purged in accordance with your contracted offboarding instructions.
+        </p>
+
+        <h2>4. Security Practices</h2>
+        <p>We apply defense-in-depth engineering practices across our storage and delivery infrastructure:</p>
+        <ul>
+          <li><strong>Encryption in Transit &amp; at Rest:</strong> All portal traffic, API requests, and transfers are encrypted in transit using industry-standard TLS, and stored media objects and metadata are encrypted at rest.</li>
+          <li><strong>Role-Based Access Controls (RBAC):</strong> Administrative access is strictly restricted via least-privilege role-based permissions, audit logging, and isolated client environments.</li>
+          <li><strong>Integrity Verification:</strong> Ingested and archived assets undergo cryptographic checksum verification to safeguard production masters against silent corruption.</li>
+        </ul>
+
+        <h2>5. Contact &amp; Privacy Inquiries</h2>
+        <p>
+          If you have questions regarding this Privacy Policy, data retention schedules, or your organization&rsquo;s enterprise privacy requirements, please contact our team directly at:
+        </p>
+        <div class="mt-4 p-5 rounded-xl border border-[#27272A] bg-[#121215]">
+          <p class="!mb-1 text-xs font-mono uppercase tracking-wider text-[#A1A1AA]">Privacy Contact</p>
+          <a href="mailto:bussiness@hvault.top?subject=Privacy%20Inquiry%20-%20hvault.top" class="font-mono text-sm font-medium">bussiness@hvault.top</a>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="border-t border-[#27272A]/80 bg-[#09090B]">
+    <div class="max-w-6xl mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#A1A1AA]">
+      <p class="text-center sm:text-left">&copy; 2026 hvault.top — Enterprise Media Solutions.</p>
+      <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+        <a href="/privacy" class="text-[#FAFAFA] transition-colors">Privacy Policy</a>
+        <a href="/terms" class="hover:text-[#FAFAFA] transition-colors">Terms of Service</a>
+        <a href="/dmca" class="hover:text-[#FAFAFA] transition-colors">DMCA</a>
+        <a href="mailto:bussiness@hvault.top" class="font-mono text-[#A1A1AA] hover:text-[#22D3EE] transition-colors">bussiness@hvault.top</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js"></script>
+</body>
+</html>
