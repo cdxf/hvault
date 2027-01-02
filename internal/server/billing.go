@@ -9,10 +9,85 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hvault/hvault/internal/polar"
 	"github.com/hvault/hvault/internal/store"
 )
+
+const polarCheckoutReuseTTL = 30 * time.Minute
+
+type checkoutCacheKey struct {
+	UserID  string
+	PlanKey string
+	Sandbox bool
+}
+
+type cachedPolarCheckout struct {
+	ID        string
+	URL       string
+	ExpiresAt time.Time
+}
+
+func (s *Server) getCachedCheckout(key checkoutCacheKey, now time.Time) (cachedPolarCheckout, bool) {
+	s.checkoutCacheMu.Lock()
+	defer s.checkoutCacheMu.Unlock()
+	if s.checkoutCache == nil {
+		return cachedPolarCheckout{}, false
+	}
+	entry, ok := s.checkoutCache[key]
+	if !ok {
+		return cachedPolarCheckout{}, false
+	}
+	if !now.Before(entry.ExpiresAt) {
+		delete(s.checkoutCache, key)
+		return cachedPolarCheckout{}, false
+	}
+	return entry, true
+}
+
+func (s *Server) putCachedCheckout(key checkoutCacheKey, id, checkoutURL string, now time.Time) {
+	if strings.TrimSpace(id) == "" || strings.TrimSpace(checkoutURL) == "" {
+		return
+	}
+	s.checkoutCacheMu.Lock()
+	defer s.checkoutCacheMu.Unlock()
+	if s.checkoutCache == nil {
+		s.checkoutCache = make(map[checkoutCacheKey]cachedPolarCheckout)
+	}
+	if len(s.checkoutCache) > 256 {
+		for k, v := range s.checkoutCache {
+			if !now.Before(v.ExpiresAt) {
+				delete(s.checkoutCache, k)
+			}
+		}
+	}
+	s.checkoutCache[key] = cachedPolarCheckout{
+		ID:        strings.TrimSpace(id),
+		URL:       strings.TrimSpace(checkoutURL),
+		ExpiresAt: now.Add(polarCheckoutReuseTTL),
+	}
+}
+
+func (s *Server) evictCachedCheckout(key checkoutCacheKey) {
+	s.checkoutCacheMu.Lock()
+	defer s.checkoutCacheMu.Unlock()
+	delete(s.checkoutCache, key)
+}
+
+func (s *Server) evictUserCheckouts(userID string) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return
+	}
+	s.checkoutCacheMu.Lock()
+	defer s.checkoutCacheMu.Unlock()
+	for k := range s.checkoutCache {
+		if k.UserID == userID {
+			delete(s.checkoutCache, k)
+		}
+	}
+}
 
 type passPlan struct {
 	Key      string
@@ -124,6 +199,32 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 		meta["transfer_gb"] = strconv.Itoa(pack.TransferGB)
 	}
 
+	cacheKey := checkoutCacheKey{
+		UserID:  user.ID,
+		PlanKey: planKey,
+		Sandbox: useSandbox,
+	}
+	now := s.now()
+	if cached, ok := s.getCachedCheckout(cacheKey, now); ok {
+		if live, err := polarCli.GetCheckout(r.Context(), cached.ID); err == nil && strings.EqualFold(strings.TrimSpace(live.Status), "open") {
+			reuseURL := strings.TrimSpace(live.URL)
+			if reuseURL == "" {
+				reuseURL = cached.URL
+			}
+			w.Header().Set("Referrer-Policy", "origin")
+			if wantsJSON {
+				writeJSON(w, http.StatusOK, map[string]string{
+					"id":  cached.ID,
+					"url": reuseURL,
+				})
+				return
+			}
+			http.Redirect(w, r, reuseURL, http.StatusSeeOther)
+			return
+		}
+		s.evictCachedCheckout(cacheKey)
+	}
+
 	baseURL := normalizeCheckoutBaseURL(s.resolvePublicURL(r))
 	req := polar.CheckoutRequestInput{
 		ProductID:          prodID,
@@ -139,6 +240,7 @@ func (s *Server) handleMemberCheckout(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadGateway, "Could not start Polar checkout session: "+err.Error())
 		return
 	}
+	s.putCachedCheckout(cacheKey, checkout.ID, checkout.URL, now)
 	w.Header().Set("Referrer-Policy", "origin")
 	if wantsJSON {
 		writeJSON(w, http.StatusOK, map[string]string{
@@ -475,6 +577,7 @@ func (s *Server) handlePolarWebhook(w http.ResponseWriter, r *http.Request) {
 		switch evt.Type {
 		case "order.paid":
 			if refID != "" {
+				s.evictUserCheckouts(refID)
 				_, applied, err := s.store.AddUserExtraStorage(r.Context(), eventID, refID, pack.StorageBytes, customerID, now)
 				if err == nil && applied {
 					s.enqueuePartnerSyncForUser(r.Context(), eventID, refID, store.SyncActionActivate, pack.Key, 0, strings.TrimSpace(order.ID), now)
@@ -502,6 +605,7 @@ func (s *Server) handlePolarWebhook(w http.ResponseWriter, r *http.Request) {
 	switch evt.Type {
 	case "order.paid":
 		if refID != "" && days > 0 {
+			s.evictUserCheckouts(refID)
 			expiresAt, applied, err := s.store.ExtendUserPass(r.Context(), eventID, refID, days, customerID, now)
 			if err == nil && applied {
 				s.enqueuePartnerSyncForUser(r.Context(), eventID, refID, store.SyncActionActivate, planKey, days, strings.TrimSpace(order.ID), now)

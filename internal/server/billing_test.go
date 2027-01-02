@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -275,5 +276,189 @@ func TestPolarOneTimePassesCheckoutAndWebhooks(t *testing.T) {
 	uAfter, _ := st.GetUserByID(context.Background(), userID)
 	if uAfter.EffectiveTier(time.Now().UTC()) != store.TierFree || uAfter.MembershipExpiresAt != nil {
 		t.Fatalf("expected revoked pass -> free, got %+v", uAfter)
+	}
+}
+
+func TestPolarCheckoutReuseAndInvalidation(t *testing.T) {
+	var (
+		mu             sync.Mutex
+		createCalls    int
+		getCalls       int
+		checkoutStatus = map[string]string{}
+		checkoutURLs   = map[string]string{}
+		lastRefID      string
+	)
+	mockPolar := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/checkouts/" {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			createCalls++
+			id := "chk_" + strconv.Itoa(createCalls)
+			u := "https://buy.polar.sh/" + id
+			checkoutStatus[id] = "open"
+			checkoutURLs[id] = u
+			if meta, ok := body["metadata"].(map[string]any); ok {
+				if ref, ok := meta["referenceId"].(string); ok {
+					lastRefID = ref
+				}
+			}
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"id":     id,
+				"url":    u,
+				"status": "open",
+			})
+			return
+		}
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/checkouts/") {
+			id := strings.TrimPrefix(r.URL.Path, "/v1/checkouts/")
+			mu.Lock()
+			getCalls++
+			st := checkoutStatus[id]
+			u := checkoutURLs[id]
+			mu.Unlock()
+			if st == "" {
+				http.NotFound(w, r)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"id":     id,
+				"url":    u,
+				"status": st,
+			})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer mockPolar.Close()
+
+	st, err := store.OpenSQLite(":memory:")
+	if err != nil {
+		t.Fatalf("OpenSQLite: %v", err)
+	}
+	defer st.Close()
+
+	const webhookSecret = "polar_whs_reuse_test"
+	srv := server.NewWithOptions(st, server.Options{
+		SessionSecret:        "test-session-secret",
+		DevAuth:              true,
+		PolarAccessToken:     "polar_oat_reuse",
+		PolarAPIBase:         mockPolar.URL,
+		PolarWebhookSecret:   webhookSecret,
+		PolarPass30ProductID: "prod_30d",
+		PolarPass90ProductID: "prod_90d",
+	})
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	jar, _ := cookiejar.New(nil)
+	browser := &http.Client{Jar: jar}
+	loginResp, err := browser.Get(ts.URL + "/auth/web/login")
+	if err != nil {
+		t.Fatalf("GET /auth/web/login: %v", err)
+	}
+	loginResp.Body.Close()
+	sessionID := loginResp.Request.URL.Query().Get("session")
+
+	postResp, err := browser.PostForm(ts.URL+"/auth/dev/login", url.Values{
+		"session": {sessionID},
+		"email":   {"reuse@example.com"},
+		"name":    {"Reuse User"},
+	})
+	if err != nil {
+		t.Fatalf("POST /auth/dev/login: %v", err)
+	}
+	postResp.Body.Close()
+
+	requestCheckoutJSON := func(plan string) (string, string) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/member/checkout", strings.NewReader(url.Values{"plan": {plan}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Accept", "application/json")
+		resp, err := browser.Do(req)
+		if err != nil {
+			t.Fatalf("POST /member/checkout (%s): %v", plan, err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(resp.Body)
+			t.Fatalf("POST /member/checkout (%s) status=%d body=%s", plan, resp.StatusCode, string(body))
+		}
+		var out struct {
+			ID  string `json:"id"`
+			URL string `json:"url"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatalf("decode checkout json: %v", err)
+		}
+		return out.ID, out.URL
+	}
+
+	// 1. First 30d checkout creates chk_1.
+	id1, url1 := requestCheckoutJSON("30d")
+	if id1 != "chk_1" || url1 != "https://buy.polar.sh/chk_1" {
+		t.Fatalf("first checkout = (%q, %q), want chk_1", id1, url1)
+	}
+
+	// 2. Second 30d checkout reuses chk_1 while Polar reports status=open (no new CreateCheckout).
+	id2, url2 := requestCheckoutJSON("30d")
+	if id2 != "chk_1" || url2 != "https://buy.polar.sh/chk_1" {
+		t.Fatalf("reused checkout = (%q, %q), want chk_1", id2, url2)
+	}
+	mu.Lock()
+	if createCalls != 1 || getCalls != 1 {
+		mu.Unlock()
+		t.Fatalf("createCalls=%d getCalls=%d, want 1 and 1", createCalls, getCalls)
+	}
+	mu.Unlock()
+
+	// 3. Different plan (90d) creates a separate checkout (chk_2).
+	id90, _ := requestCheckoutJSON("90d")
+	if id90 != "chk_2" {
+		t.Fatalf("90d checkout = %q, want chk_2", id90)
+	}
+
+	// 4. Once Polar marks chk_1 as expired, requesting 30d creates a fresh checkout (chk_3).
+	mu.Lock()
+	checkoutStatus["chk_1"] = "expired"
+	mu.Unlock()
+	id3, _ := requestCheckoutJSON("30d")
+	if id3 != "chk_3" {
+		t.Fatalf("after expired, 30d checkout = %q, want chk_3", id3)
+	}
+
+	// 5. Once order.paid webhook arrives for this user, cached checkouts are invalidated immediately.
+	mu.Lock()
+	refID := lastRefID
+	mu.Unlock()
+	paidPayload, _ := json.Marshal(map[string]any{
+		"type": "order.paid",
+		"data": map[string]any{
+			"id":          "ord_reuse_1",
+			"customer_id": "cust_reuse_1",
+			"product_id":  "prod_30d",
+			"metadata":    map[string]any{"referenceId": refID, "plan": "30d", "days": "30"},
+		},
+	})
+	tsHeader := strconv.FormatInt(time.Now().UTC().Unix(), 10)
+	whReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/webhooks/polar", bytes.NewReader(paidPayload))
+	whReq.Header.Set("Content-Type", "application/json")
+	whReq.Header.Set("webhook-id", "wh_reuse_paid_1")
+	whReq.Header.Set("webhook-timestamp", tsHeader)
+	whReq.Header.Set("webhook-signature", signPolarWebhook(paidPayload, "wh_reuse_paid_1", tsHeader, webhookSecret))
+	whResp, err := http.DefaultClient.Do(whReq)
+	if err != nil {
+		t.Fatalf("webhook req: %v", err)
+	}
+	whResp.Body.Close()
+	if whResp.StatusCode != http.StatusOK {
+		t.Fatalf("webhook status = %d, want 200", whResp.StatusCode)
+	}
+
+	id4, _ := requestCheckoutJSON("30d")
+	if id4 != "chk_4" {
+		t.Fatalf("after order.paid, 30d checkout = %q, want chk_4", id4)
 	}
 }

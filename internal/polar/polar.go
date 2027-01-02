@@ -116,6 +116,37 @@ func (c *Client) CreateCheckout(ctx context.Context, req CheckoutRequestInput) (
 	return out, nil
 }
 
+func (c *Client) GetCheckout(ctx context.Context, checkoutID string) (CheckoutResponse, error) {
+	checkoutID = strings.TrimSpace(checkoutID)
+	if checkoutID == "" {
+		return CheckoutResponse{}, fmt.Errorf("missing checkout id")
+	}
+	endpoint := fmt.Sprintf("%s/v1/checkouts/%s", c.BaseURL, url.PathEscape(checkoutID))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return CheckoutResponse{}, err
+	}
+	httpReq.Header.Set("Authorization", "Bearer "+c.AccessToken)
+	httpReq.Header.Set("User-Agent", "hvault/1.0")
+
+	resp, err := c.httpClient().Do(httpReq)
+	if err != nil {
+		return CheckoutResponse{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return CheckoutResponse{}, fmt.Errorf("polar get checkout returned %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
+	}
+
+	var out CheckoutResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return CheckoutResponse{}, fmt.Errorf("decode polar checkout: %w", err)
+	}
+	return out, nil
+}
+
 type CustomerSessionResponse struct {
 	CustomerPortalURL string `json:"customer_portal_url"`
 }

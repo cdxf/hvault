@@ -127,6 +127,8 @@
   <script defer src="/assets/polar-embed.js"></script>
   <script>
     (function () {
+      var EMBED_LOAD_TIMEOUT_MS = 10000;
+      var cachedCheckoutUrls = {};
       var errEl = document.getElementById('checkout-error');
       function showError(msg) {
         if (!errEl) return;
@@ -145,6 +147,8 @@
           var btn = form.querySelector('button[type="submit"]');
           var label = btn ? btn.querySelector('[data-btn-label]') : null;
           var origLabel = label ? label.textContent : '';
+          var planInput = form.querySelector('input[name="plan"]');
+          var planKey = planInput ? String(planInput.value || '').trim().toLowerCase() : '';
           if (btn) btn.disabled = true;
           if (label) label.textContent = 'Opening secure checkout...';
           var resetBtn = function () {
@@ -152,36 +156,52 @@
             if (label && origLabel) label.textContent = origLabel;
           };
           try {
-            var res = await fetch('/member/checkout', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: {
-                'Accept': 'application/json',
-                'X-Requested-With': 'fetch',
-                'Content-Type': 'application/x-www-form-urlencoded'
-              },
-              body: new URLSearchParams(new FormData(form))
-            });
-            var data = await res.json().catch(function () { return {}; });
-            if (!res.ok || !data.url) {
-              showError(data.error || 'Could not start checkout session.');
-              resetBtn();
-              return;
+            var checkoutUrl = planKey && cachedCheckoutUrls[planKey] ? cachedCheckoutUrls[planKey] : '';
+            if (!checkoutUrl) {
+              var res = await fetch('/member/checkout', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                  'Accept': 'application/json',
+                  'X-Requested-With': 'fetch',
+                  'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: new URLSearchParams(new FormData(form))
+              });
+              var data = await res.json().catch(function () { return {}; });
+              if (!res.ok || !data.url) {
+                showError(data.error || 'Could not start checkout session.');
+                resetBtn();
+                return;
+              }
+              checkoutUrl = data.url;
+              if (planKey) cachedCheckoutUrls[planKey] = checkoutUrl;
             }
             var embedApi = (window.Polar && window.Polar.EmbedCheckout) || window.PolarEmbedCheckout;
             if (embedApi && typeof embedApi.create === 'function') {
+              var timedOut = false;
+              var loadTimer = setTimeout(function () {
+                timedOut = true;
+                window.location.assign(checkoutUrl);
+              }, EMBED_LOAD_TIMEOUT_MS);
               try {
-                var checkout = await embedApi.create(data.url, { theme: 'light' });
+                var checkout = await embedApi.create(checkoutUrl, { theme: 'light' });
+                clearTimeout(loadTimer);
+                if (timedOut) return;
                 checkout.addEventListener('success', function (ev) {
+                  if (planKey) delete cachedCheckoutUrls[planKey];
                   if (!ev || !ev.detail || !ev.detail.redirect) {
                     window.location.assign('/member?checkout=success');
                   }
                 });
                 checkout.addEventListener('close', resetBtn);
                 return;
-              } catch (_) {}
+              } catch (_) {
+                clearTimeout(loadTimer);
+                if (timedOut) return;
+              }
             }
-            window.location.assign(data.url);
+            window.location.assign(checkoutUrl);
           } catch (_) {
             showError('Network error. Please try again.');
             resetBtn();

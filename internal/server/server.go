@@ -104,6 +104,8 @@ type Server struct {
 	healthMu                     sync.Mutex
 	healthCache                  paymentHealthResponse
 	healthCacheAt                time.Time
+	checkoutCacheMu              sync.Mutex
+	checkoutCache                map[checkoutCacheKey]cachedPolarCheckout
 	internalAPISecret            string
 	externalReturnOrigins []string
 	partnerSyncURL        string
